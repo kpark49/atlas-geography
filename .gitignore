@@ -28,3 +28,7 @@ dist
 node_modules
 dist
 .DS_Store
+
+# SvelteKit
+.svelte-kit
+build

@@ -1,7 +1,17 @@
-import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vite'
+import adapter from '@sveltejs/adapter-static';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vitest/config';
 
-// https://vite.dev/config/
+// SvelteKit 3 is configured here (svelte.config.js is no longer used).
+// adapter-static prerenders every route to plain HTML in build/.
 export default defineConfig({
-  plugins: [svelte()],
-})
+  plugins: [
+    sveltekit({
+      adapter: adapter(),
+    }),
+  ],
+  test: {
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+    environment: 'node',
+  },
+});
