@@ -75,7 +75,8 @@ const PANELS = [
   {
     title: 'Caribbean',
     rotation: 0,
-    box: [-85.5, 9.5, -58.5, 27.5],
+    // Florida's tip just peeking in at the top, Yucatán's at the left, Trinidad with some sea below it.
+    box: [-87.213, 8.842, -55.893, 25.505],
     zones: false,
     names: ['Bahamas', 'Jamaica', 'Antigua and Barb.', 'St. Kitts and Nevis', 'Dominica', 'Saint Lucia', 'St. Vin. and Gren.', 'Barbados', 'Grenada', 'Trinidad and Tobago'],
   },
