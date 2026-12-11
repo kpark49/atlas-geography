@@ -57,9 +57,13 @@ const SMALL_PART_AREA = 2e-4;
 /** Playable countries at or below this area get snap points for easy clicking. */
 const SNAP_AREA = 0.0006;
 /** Tiny countries drawn with a clickable dot on the main map and globe, like the island panels. */
-const MAP_DOT_IDS = new Set(['LUX', 'LIE', 'VAT', 'SMR', 'AND', 'MLT', 'MCO', 'BHR', 'SGP', 'TLS', 'GMB']);
+const MAP_DOT_IDS = new Set(['LUX', 'LIE', 'VAT', 'SMR', 'AND', 'MLT', 'MCO', 'BHR', 'SGP', 'TLS', 'GMB', 'COM', 'SYC', 'MUS']);
 /** Dots placed off the label point, as [longitude, latitude]: Bahrain's sits a little north, clear of Qatar. */
 const DOT_POSITIONS: Record<string, [number, number]> = { BHR: [50.55, 26.45] };
+/** Pieces left off the map entirely, as [shape name, longitude, latitude] near the piece's centre. */
+const REMOVED_PIECES: [string, number, number][] = [
+  ['France', 55.5, -21.1], // Réunion, kept off so it isn't mistaken for Mauritius
+];
 const EARTH_RADIUS_KM = 6371;
 
 const GLOBE_WIDTH = 2000;
@@ -143,6 +147,7 @@ function pruneIslands(topology: AnyTopology): void {
     ring: Position[];
     area: number;
     keep: boolean;
+    removed: boolean;
     parent: Piece | null;
   }
   const pieces: Piece[] = [];
@@ -153,14 +158,18 @@ function pruneIslands(topology: AnyTopology): void {
     const coords: Position[][][] = multi
       ? (feature.geometry as MultiPolygon).coordinates
       : [(feature.geometry as Polygon).coordinates];
-    const own = arcs.map((a, j) => ({
-      geometry,
-      arcs: a,
-      ring: coords[j][0],
-      area: geoArea({ type: 'Polygon', coordinates: coords[j] }),
-      keep: false,
-      parent: null as Piece | null,
-    }));
+    const own = arcs.map((a, j) => {
+      const [lon, lat] = geoCentroid({ type: 'Polygon', coordinates: coords[j] });
+      return {
+        geometry,
+        arcs: a,
+        ring: coords[j][0],
+        area: geoArea({ type: 'Polygon', coordinates: coords[j] }),
+        keep: false,
+        removed: REMOVED_PIECES.some(([name, x, y]) => name === geometry.properties.name && Math.hypot(lon - x, lat - y) < 1),
+        parent: null as Piece | null,
+      };
+    });
     const total = own.reduce((sum, p) => sum + p.area, 0);
     const biggest = Math.max(...own.map((p) => p.area));
     const isCountry = COUNTRY_FACTS.get(geometry.properties.name)?.playable ?? false;
@@ -192,7 +201,7 @@ function pruneIslands(topology: AnyTopology): void {
 
   topology.objects.countries.geometries = geometriesOf(topology).filter((geometry) => {
     const kept = pieces
-      .filter((p) => p.geometry === geometry && (p.keep || (landmassArea.get(root(p)) ?? 0) >= minArea))
+      .filter((p) => p.geometry === geometry && !p.removed && (p.keep || (landmassArea.get(root(p)) ?? 0) >= minArea))
       .map((p) => p.arcs);
     geometry.type = 'MultiPolygon';
     geometry.arcs = kept;
