@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World Map Quiz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.8.5/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-simplify@3.0.3/dist/topojson-simplify.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root{--bg:#fafafa;--w:#fff;--ink:#0f172a;--bd:#94a3b8;--gr:#e2e8f0;--sky:#0284c7;--dim:#475569;--halo:#fff;--mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;--sans:Inter,system-ui,-apple-system,sans-serif}
+body.dark{--bg:#1a2233;--w:#222c41;--ink:#eef1f7;--bd:#6f7d99;--gr:#354158;--sky:#4cc3fa;--dim:#b3bdd0;--halo:#1a2233;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px var(--sans);overflow:hidden;-webkit-user-select:none;user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#fx{z-index:3}
+.ins{pointer-events:none;width:max-content}.ins .hd{gap:10px;padding:6px 0;text-shadow:0 0 3px var(--halo),0 0 6px var(--halo),0 0 10px var(--halo)}.ins .b{pointer-events:auto;text-shadow:none}
+.ins canvas{position:static;display:none;cursor:crosshair;touch-action:none;pointer-events:auto}.ins.open canvas{display:block;outline:1px solid var(--ink)}
+#st{position:absolute;inset:0;z-index:1;cursor:crosshair;touch-action:none}#st.drag{cursor:grabbing}
+.ui{z-index:2;position:absolute}
+#head{top:8px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;text-shadow:0 0 3px var(--halo),0 0 6px var(--halo),0 0 10px var(--halo);width:max-content;min-width:260px;max-width:min(620px,calc(100% - 540px))}
+#head small{display:block;font:500 10px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}
+#head strong{display:block;font:500 clamp(26px,3.6vw,46px)/1.15 'Source Serif 4',Tiempos,Georgia,serif;color:var(--ink);margin:2px 0 3px;overflow-wrap:break-word}
+#logo{top:8px;left:18px;font:500 34px/1.2 'Source Serif 4',Tiempos,Georgia,serif;font-optical-sizing:auto;letter-spacing:-.01em;pointer-events:none}
+#tick{top:62px;left:18px;margin:0;padding:0;list-style:none;font:400 11px var(--mono);pointer-events:none}
+#tick li{margin:0 0 6px;transition:opacity .6s;white-space:nowrap}
+.b{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--w);color:var(--ink);border:1px solid var(--bd);padding:6px 10px;cursor:pointer}
+.b:hover{border-color:var(--ink)}.b.on{color:var(--sky);border-color:var(--sky)}
+#card{top:12px;right:16px;width:240px;background:var(--w);border:1px solid var(--ink)}
+.hd{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.hd .b{padding:3px 7px}
+#bd{border-top:1px solid var(--gr);padding:10px 10px 0}#bd.x{display:none}#ft{border-top:1px solid var(--gr);padding:10px}
+.row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font:400 11px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--dim);gap:8px}
+.seg{display:flex}.seg .b{padding:5px 6px;font-size:10px}.seg .b+.b{border-left:0}
+select{font:400 11px var(--mono);border:1px solid var(--bd);background:var(--w);color:var(--ink);padding:5px;width:130px;border-radius:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--gr);margin:0 0 10px}
+.stats div{padding:6px 8px}.stats div+div{border-left:1px solid var(--gr)}
+.stats i{display:block;font:400 9px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--bd);font-style:normal}
+.stats b{font:500 14px var(--mono)}.w{width:100%}
+.dir{position:absolute;z-index:1;left:-99px;font:500 13px var(--mono);color:var(--bd);transform:translate(-50%,-50%);pointer-events:none}
+@media(max-width:900px){#card{top:auto;bottom:12px;right:12px;width:220px}#head{max-width:calc(100% - 24px)}#tick{top:120px}}
+@media(max-width:640px){#head{top:56px}#tick{top:162px}}
+</style></head><body>
+<canvas id="m"></canvas><canvas id="g"></canvas><canvas id="fx" style="pointer-events:none"></canvas>
+<div id="st"></div>
+<div class="dir" id="dN">N</div><div class="dir" id="dS">S</div><div class="dir" id="dE">E</div><div class="dir" id="dW">W</div>
+<div class="ui" id="head"><small>Loading atlas…</small></div>
+<ul class="ui" id="tick"></ul>
+<div class="ui" id="logo">Atlas</div>
+<div class="ui ins" id="in0"><div class="hd"><span>Caribbean</span><button class="b">Hide</button></div><canvas></canvas></div>
+<div class="ui ins" id="in1"><div class="hd"><span>Pacific Islands</span><button class="b">Hide</button></div><canvas></canvas></div>
+<div class="ui" id="card"><div class="hd"><span>Quiz &amp; Options</span><button class="b" id="hide">Hide</button></div>
+<div id="bd">
+<div class="row"><span>View</span><div class="seg" id="tgl"><button class="b on" data-m="map">Map</button><button class="b" data-m="globe">Globe</button></div></div>
+<div class="row"><span>Islands</span><button class="b" id="ins">Panels On</button></div>
+<div class="row"><span>Region</span><select id="reg"><option>All</option><option>Africa</option><option>Asia</option><option>Europe</option><option>N. America</option><option>S. America</option><option>Oceania</option></select></div>
+<div class="row"><span>Level</span><div class="seg" id="dif"><button class="b" data-v="Easy">Easy</button><button class="b on" data-v="Normal">Norm</button><button class="b" data-v="Hard">Hard</button></div></div>
+<div class="row"><span>Hints</span><button class="b" id="hint">Hints Off</button></div>
+<div class="row"><span>Theme</span><button class="b" id="theme">Dark Off</button></div>
+<div class="row"><span>Audio</span><button class="b" id="snd">Sound On</button></div>
+</div>
+<div id="ft"><div class="stats"><div><i>Score</i><b id="sc">0/0</b></div><div><i>Streak</i><b id="stk">0</b></div><div><i>Best</i><b id="bst">0</b></div></div>
+<button class="b w" id="rst">Restart round</button></div>
+</div>
+<script>
+const $=s=>document.querySelector(s),PI=Math.PI;
+const THEMES={
+ light:{ink:'#0f172a',bd:'#94a3b8',gr:'#e2e8f0',sky:'#0284c7',ocean:'#f4f5f6',land:'#fff',coast:'#475569',edge:'#b6c2d1',grid:'#e9ebef',border:'#8696ac',hover:'rgba(15,23,42,.13)',ok:'#15803d',no:'#dc2626',hit:'rgba(22,163,74,.48)',miss:'rgba(220,38,38,.45)',box:'#fff'},
+ dark:{ink:'#eef1f7',bd:'#6f7d99',gr:'#2c3750',sky:'#4cc3fa',ocean:'#1e283c',land:'#313d55',coast:'#adb9ce',edge:'#5a6a8c',grid:'#263149',border:'#8492ae',hover:'rgba(255,255,255,.14)',ok:'#4ade80',no:'#f87171',hit:'rgba(74,222,128,.50)',miss:'rgba(248,113,113,.55)',box:'#222c41'}};
+let C=THEMES.light,INK,BD,GR,SKY,OCEAN,COAST,HOVER,rim;
+const S={mode:'map',region:'All',diff:'Normal',hint:0,sound:1,score:0,total:0,streak:0,best:0,st:new Map(),t:null,q:[],log:[],lock:0,n:0,N:0};
+let HV=null,mp=null,hv=0,hx,hTex,hMesh,hPath;
+const OFF=50;let LV,W,H,dpr,feats,topo,proj,s=1,dirty=1,rip=[],fxOn=0,R,cam,scene,outer,mesh,tex,base,c2,gp,bP,cP,gP,sP,TW,TH,bT,cT;
+const V={k:1,tx:0,ty:0},T={k:1};let A=null,lon0=-20,lat0=20,gd=5.2;
+const SK=()=>s*V.k,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const AF=new Set([12,24,204,72,854,108,120,140,148,180,178,262,818,226,232,748,231,266,270,288,324,624,384,404,426,430,434,450,454,466,478,504,508,516,562,566,646,686,694,706,710,728,729,834,768,788,800,894,716,732,132,174,480,678,690]);
+function cont(f){const [lo,la]=f.c,n=f.properties.name;
+ if(AF.has(+f.id)||n=='Somaliland')return'Africa';
+ if((lo>110&&la<-9)||(lo>140&&la<10)||lo<-140)return'Oceania';
+ if(lo<-30)return la>7.7?'N. America':'S. America';
+ if(n=='Russia'||(lo>-30&&lo<42&&la>35.5&&n!='Turkey'))return'Europe';
+ return'Asia'}
+const head=h=>$('#head').innerHTML=h;
+function hd(){if(!S.t)return;let h='';
+ if(S.hint)h=' · '+S.t.n[0]+S.t.n.slice(1).replace(/[A-Za-z]/g,' _').toUpperCase()+' · '+S.t.r;
+ head('<small>Click on</small><strong>'+S.t.n+'</strong><small>'+S.n+' / '+S.N+h+'</small>')}
+function upd(){$('#sc').textContent=S.score+'/'+S.total;$('#stk').textContent=S.streak;$('#bst').textContent=S.best;
+ $('#tick').innerHTML=S.log.slice(0,6).map((l,i)=>'<li style="opacity:'+(1-i*.17).toFixed(2)+';color:'+(l[1]?C.ok:C.no)+'">'+l[0]+'</li>').join('')}
+/* audio */
+let AC;function tone(f,t0,d,ty,v){if(!S.sound)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain(),n=AC.currentTime+t0;
+ o.type=ty||'sine';o.frequency.value=f;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(v||.07,n+.012);g.gain.exponentialRampToValueAtTime(.0001,n+d);o.connect(g).connect(AC.destination);o.start(n);o.stop(n+d+.05)}catch(e){}}
+const chime=()=>{tone(784,0,.55);tone(1175,.09,.8,'sine',.05)},buzz=()=>{tone(196,0,.35,'triangle',.07);tone(147,.11,.5,'triangle',.06)};
+/* data */
+fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then(r=>r.json()).then(init).catch(e=>head('<small>Data load failed — check connection ('+e.message+')</small>'));
+/* Detail levels: smooth long coastlines when zoomed out. Small islands and small countries are never touched or hidden. */
+/* The map is shifted 11° so its cut falls at 169°W, keeping the main Pacific island countries on the east side */
+const SHIFT=11;
+/* Drop the artificial edges the data has along the 180° line */
+function seamless(lines){const out=[];for(const l of lines){let cur=[l[0]];for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i];
+  if((Math.abs(a[0])>179.99&&Math.abs(b[0])>179.99)||(a[1]<-89.9&&b[1]<-89.9)){if(cur.length>1)out.push(cur);cur=[b]}else cur.push(b)}
+ if(cur.length>1)out.push(cur)}return{type:'MultiLineString',coordinates:out}}
+const rings=g=>g.type=='Polygon'?g.coordinates:g.coordinates.flat();
+/* Tuvalu is missing from the 1:50m data, so it is added as a round marker */
+const TUVALU=()=>({type:'Feature',properties:{name:'Tuvalu'},geometry:d3.geoCircle().center([178.7,-8]).radius(.9)()});
+function level(t,pre,minW){
+ const topoL=minW?topojson.simplify(pre,minW):t,o=topoL.objects.countries;
+ const fs=topojson.feature(topoL,o).features.map((x,i)=>d3.geoArea(x)>2*PI?feats[i]:x);
+ const co=topojson.mesh(topoL,o,(a,b)=>a===b).coordinates;
+ for(let i=fs.length;i<feats.length;i++){fs.push(feats[i]);co.push(...feats[i].geometry.coordinates)}
+ return{fs,bo:seamless(topojson.mesh(topoL,o,(a,b)=>a!==b).coordinates),co:seamless(co),ol:fs.map(x=>seamless(rings(x.geometry)))}}
+function levels(t){const pre=topojson.presimplify(t,topojson.sphericalTriangleArea);
+ const keep=a=>Array.isArray(a)?a.forEach(keep):pre.arcs[a<0?~a:a].forEach(p=>p[2]=Infinity);
+ t.objects.countries.geometries.forEach((g,i)=>{if(!g.arcs)return;const f=feats[i];
+  if(f.a<.001)keep(g.arcs);
+  else if(g.type=='MultiPolygon')g.arcs.forEach((p,j)=>{if(d3.geoArea({type:'Polygon',coordinates:f.geometry.coordinates[j]})<2e-4)keep(p)})});
+ return[level(t,pre,2e-5),level(t,pre,3e-6),level(t,pre,0)]}
+/* Playable = 193 UN members, Vatican, Palestine, Taiwan and Kosovo. Everything listed here is drawn but not clickable. */
+const NOT_COUNTRIES=new Set(['American Samoa','Anguilla','Antarctica','Aruba','Ashmore and Cartier Is.','Bermuda','Br. Indian Ocean Ter.','British Virgin Is.','Cayman Is.','Cook Is.','Curaçao','Faeroe Is.','Falkland Is.','Fr. Polynesia','Fr. S. Antarctic Lands','Greenland','Guam','Guernsey','Heard I. and McDonald Is.','Hong Kong','Indian Ocean Ter.','Isle of Man','Jersey','Macao','Montserrat','N. Mariana Is.','New Caledonia','Niue','Norfolk Island','Pitcairn Is.','Puerto Rico','S. Geo. and the Is.','Saint Helena','Siachen Glacier','Sint Maarten','St-Barthélemy','St-Martin','St. Pierre and Miquelon','Turks and Caicos Is.','U.S. Virgin Is.','W. Sahara','Wallis and Futuna Is.','Åland']);
+/* These areas are folded into the country they are internationally recognised as part of */
+const MERGE={'Somaliland':'Somalia','N. Cyprus':'Cyprus','Hong Kong':'China','Macao':'China','Siachen Glacier':'India'};
+function mergeParts(t){const o=t.objects.countries,by=n=>o.geometries.find(g=>g.properties.name==n);
+ for(const[part,whole]of Object.entries(MERGE)){const a=by(whole),b=by(part);Object.assign(a,topojson.mergeArcs(t,[a,b]));o.geometries.splice(o.geometries.indexOf(b),1)}}
+// drop small islands. Kept: any landmass over 5,000 km2, all islands of small countries, each country's main piece
+function pruneIslands(t){const o=t.objects.countries,MIN=5000/(6371*6371),all=[],owner=new Map(),seam=new Map();
+ o.geometries.forEach(g=>{const f=topojson.feature(t,g),multi=g.type=='MultiPolygon';
+  const arcs=multi?g.arcs:[g.arcs],cs=multi?f.geometry.coordinates:[f.geometry.coordinates];
+  const own=arcs.map((a,j)=>({g,a,c:cs[j],ar:d3.geoArea({type:'Polygon',coordinates:cs[j]}),up:null}));
+  const total=d3.sum(own,p=>p.ar),big=d3.max(own,p=>p.ar),q=!NOT_COUNTRIES.has(g.properties.name);
+  own.forEach(p=>{p.keep=q&&(total<.001||p.ar==big);all.push(p)})});
+ // pieces that touch (land borders, or one island split at 180 degrees) are one landmass
+ const root=p=>{while(p.up)p=p.up;return p},join=(m,k,p)=>{if(!m.has(k))m.set(k,p);else{const a=root(m.get(k)),b=root(p);if(a!=b)a.up=b}};
+ all.forEach(p=>{p.a.flat().forEach(i=>join(owner,i<0?~i:i,p));if(p.c[0].some(c=>Math.abs(c[0])>179.99))join(seam,p.g,p)});
+ const mass=new Map();all.forEach(p=>mass.set(root(p),(mass.get(root(p))||0)+p.ar));
+ o.geometries=o.geometries.filter(g=>{const a=all.filter(p=>p.g==g&&(p.keep||mass.get(root(p))>=MIN)).map(p=>p.a);
+  g.type='MultiPolygon';g.arcs=a;return a.length>0})}
+function init(t){mergeParts(t);pruneIslands(t);topo=t;const o=t.objects.countries;feats=topojson.feature(t,o).features;feats.push(TUVALU());
+ feats.forEach((f,i)=>{f.i=i;f.n=f.properties.name;f.c=d3.geoCentroid(f);f.b=d3.geoBounds(f);f.a=d3.geoArea(f);
+  if(f.n=='Kiribati')f.c=[173,1.4];if(f.n=='Tuvalu')f.a=6e-7;f.r=cont(f);
+  f.q=!NOT_COUNTRIES.has(f.n);
+  const g=f.geometry;f.pts=!f.q||f.a>.0006?[]:(g.type=='Polygon'?[g.coordinates]:g.coordinates).map(c=>d3.geoCentroid({type:'Polygon',coordinates:c}));});
+ proj=d3.geoNaturalEarth1().rotate([-SHIFT,0]).fitSize([1000,500],{type:'Sphere'});const g=d3.geoPath(proj),P=x=>new Path2D(g(x));
+ LV=levels(t);LV.forEach(l=>{l.p=l.fs.map(P);l.bP=P(l.bo);l.cP=P(l.co);l.oP=l.ol.map(P)});gP=P(d3.geoGraticule10());sP=P({type:'Sphere'});
+ R=new THREE.WebGLRenderer({canvas:$('#g'),antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio||1,2));
+ cam=new THREE.PerspectiveCamera(30,1,.1,100);scene=new THREE.Scene();outer=new THREE.Group();
+ TW=Math.min(4096,R.capabilities.maxTextureSize);TH=TW/2;
+ buildTex(LV[1]);
+ mesh=new THREE.Mesh(new THREE.SphereGeometry(1,96,64),new THREE.MeshBasicMaterial({map:tex}));
+ outer.add(mesh);
+ const hc=document.createElement('canvas');hc.width=2048;hc.height=1024;hx=hc.getContext('2d');
+ hPath=d3.geoPath(d3.geoEquirectangular().fitSize([2048,1024],{type:'Sphere'}),hx);hTex=new THREE.CanvasTexture(hc);
+ hMesh=new THREE.Mesh(new THREE.SphereGeometry(1.001,96,64),new THREE.MeshBasicMaterial({map:hTex,transparent:true,depthWrite:false}));hMesh.visible=false;mesh.add(hMesh);rim=new THREE.Mesh(new THREE.SphereGeometry(1.006,96,64),new THREE.MeshBasicMaterial({color:C.edge,side:THREE.BackSide}));outer.add(rim);scene.add(outer);
+ const gr=Math.max(100,Math.min((innerHeight-196)/2,innerWidth*.43));gd=clamp(1/Math.sin(Math.atan(gr*Math.tan(15*PI/180)/(innerHeight/2))),2.2,9);
+ rs();placePanels();restart();requestAnimationFrame(frame)}
+function buildTex({fs,bo,co}){base=document.createElement('canvas');base.width=TW;base.height=TH;const c=base.getContext('2d');
+ const p=d3.geoEquirectangular().fitSize([TW,TH],{type:'Sphere'}),g=d3.geoPath(p,c);
+ c.fillStyle=OCEAN;c.fillRect(0,0,TW,TH);c.lineJoin=c.lineCap='round';
+ c.strokeStyle=C.grid;c.lineWidth=1.2;c.beginPath();g(d3.geoGraticule10());c.stroke();
+ fs.forEach(x=>{c.beginPath();g(x);c.fillStyle=C.land;c.fill()});
+ c.strokeStyle=C.border;c.lineWidth=1.2*TW/4096;c.beginPath();g(bo);c.stroke();
+ c.strokeStyle=COAST;c.lineWidth=1.4*TW/4096;c.beginPath();g(co);c.stroke();
+ const t=document.createElement('canvas');t.width=TW;t.height=TH;c2=t.getContext('2d');gp=d3.geoPath(p,c2);
+ tex=new THREE.CanvasTexture(t);tex.anisotropy=R.capabilities.getMaxAnisotropy();hl()}
+function hl(){c2.drawImage(base,0,0);S.st.forEach((v,i)=>{c2.beginPath();gp(LV[1].fs[i]);c2.fillStyle=v==1?C.hit:C.miss;c2.fill()});if(tex)tex.needsUpdate=true;dirty=1}
+function rs(){W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2);
+ for(const c of [$('#m'),$('#fx')]){c.width=W*dpr;c.height=H*dpr}
+ s=Math.min((W-70)/1000,(H-220)/500);if(!rs.moved){V.k=T.k=1;A=null;V.tx=W/2-500*s;V.ty=H/2-250*s}
+ if(R){R.setSize(W,H);cam.aspect=W/H;cam.setViewOffset(W,H,0,-OFF,W,H)}dirty=1}
+addEventListener('resize',rs);
+/* geometry helpers */
+const Rs=d=>(H/2)*Math.tan(Math.asin(1/d))/Math.tan(15*PI/180);
+function scr(lon,lat){if(S.mode=='globe'){const a=lon*PI/180,b=lat*PI/180,v=new THREE.Vector3(Math.cos(b)*Math.cos(a),Math.sin(b),-Math.cos(b)*Math.sin(a));
+  mesh.localToWorld(v);const vis=v.z*gd>1.001;v.project(cam);return{x:(v.x+1)/2*W,y:(1-v.y)/2*H,v:vis}}
+ const p=proj([lon,lat]);return{x:p[0]*SK()+V.tx,y:p[1]*SK()+V.ty,v:true}}
+function pick(x,y){if(S.mode=='globe'){outer.updateMatrixWorld(true);const rc=new THREE.Raycaster();rc.setFromCamera({x:x/W*2-1,y:-(y/H*2-1)},cam);
+  const h=rc.intersectObject(mesh)[0];if(!h)return null;const p=mesh.worldToLocal(h.point.clone());return[Math.atan2(-p.z,p.x)*180/PI,Math.asin(clamp(p.y/p.length(),-1,1))*180/PI]}
+ const px=(x-V.tx)/SK(),py=(y-V.ty)/SK(),m=$('#m').getContext('2d');m.save();m.setTransform(1,0,0,1,0,0);const inside=m.isPointInPath(sP,px,py);m.restore();
+ const b=inside&&proj.invert([px,py]);return b&&isFinite(b[0])&&isFinite(b[1])?b:null}
+function landAt(lo,la){for(const f of feats){const[[w,s0],[e,n]]=f.b;if(la<s0||la>n)continue;if(w<=e?(lo<w||lo>e):(lo<w&&lo>e))continue;if(d3.geoContains(f,[lo,la]))return f}}
+function find(lo,la,x,y){const land=landAt(lo,la);if(land)return land.q?land:null;
+ let best=null,bd=14;for(const f of feats)for(const c of f.pts){const p=scr(c[0],c[1]);if(!p.v)continue;const d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;best=f}}return best}
+/* quiz */
+const pool=()=>feats.filter(f=>f.q&&(S.region=='All'||f.r==S.region)&&(S.diff=='Hard'||f.a>(S.diff=='Easy'?.004:.0005)));
+function restart(){S.st.clear();S.score=S.total=S.streak=S.n=0;S.log=[];const q=pool();for(let i=q.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[q[i],q[j]]=[q[j],q[i]]}
+ S.q=q;S.N=q.length;rip=[];hl();upd();next()}
+function next(){if(!S.q.length){S.t=null;head('<small>Round complete</small><strong>'+S.score+' / '+S.total+'</strong><small>Restart to play again</small>');return}S.t=S.q.pop();S.n++;S.lock=0;hd()}
+function click(x,y){if(!S.t||S.lock)return;const ll=pick(x,y);if(!ll)return;answer(find(ll[0],ll[1],x,y),{lon:ll[0],lat:ll[1]})}
+function answer(f,at){const now=performance.now();
+ if(!f){rip.push({...at,t:now,life:900,col:BD});return}
+ S.lock=1;const t=S.t;S.total++;
+ if(f===t){S.score++;S.streak++;S.best=Math.max(S.best,S.streak);S.st.set(t.i,1);rip.push({...at,t:now,life:2600,col:C.ok,label:'✓ '+t.n});chime();S.log.unshift(['✓ '+t.n,1])}
+ else{S.streak=0;S.st.set(t.i,2);rip.push({...at,t:now,life:2600,col:C.no,label:'✗ '+f.n});rip.push({...(panelDot(t)||{lon:t.c[0],lat:t.c[1]}),below:at.x!=null,t:now+350,life:2600,col:C.ok,label:'→ '+t.n});buzz();S.log.unshift(['✗ '+f.n+' → '+t.n,0])}
+ hl();upd();setTimeout(next,1700)}
+/* drawing */
+function draw2D(){const c=$('#m').getContext('2d'),k=SK(),L=LV[k<2.6?0:k<6?1:2];c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W*dpr,H*dpr);
+ c.setTransform(dpr*k,0,0,dpr*k,dpr*V.tx,dpr*V.ty);c.lineJoin=c.lineCap='round';
+ c.fillStyle=OCEAN;c.fill(sP);c.strokeStyle=C.grid;c.lineWidth=.6/k;c.stroke(gP);
+ for(const f of feats){const p=L.p[f.i];c.fillStyle=C.land;c.fill(p);const v=S.st.get(f.i);if(v){c.fillStyle=v==1?C.hit:C.miss;c.fill(p)}}
+ c.strokeStyle=C.border;c.lineWidth=.7/k;c.stroke(L.bP);c.strokeStyle=COAST;c.lineWidth=.65/k;c.stroke(L.cP);c.strokeStyle=C.edge;c.lineWidth=1.2/k;c.stroke(sP);
+ if(HV){const p=L.p[HV.i];c.fillStyle=HOVER;c.fill(p);c.strokeStyle=COAST;c.lineWidth=.8/k;c.stroke(L.oP[HV.i])}}
+function fx(now){const c=$('#fx').getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);rip=rip.filter(r=>now-r.t<r.life);
+ c.font='500 11px '+getComputedStyle(document.body).getPropertyValue('--mono');
+ for(const r of rip){const a=(now-r.t)/1400;if(now<r.t)continue;const p=r.x!=null?r:scr(r.lon,r.lat);if(r.x==null&&!p.v)continue;
+  for(let j=0;j<2;j++){const u=a-j*.2;if(u<=0||u>1)continue;c.globalAlpha=(1-u)*.9;c.strokeStyle=r.col;c.lineWidth=1.5;c.beginPath();c.arc(p.x,p.y,4+u*48,0,7);c.stroke()}
+  if(r.label){c.globalAlpha=Math.min(1,(r.life-(now-r.t))/600);const w=c.measureText(r.label).width+14,bx=Math.min(p.x+16,W-w-8),by=r.below?Math.min(p.y+8,H-26):Math.max(p.y-34,50);
+   c.fillStyle=C.box;c.fillRect(bx,by,w,20);c.strokeStyle=r.col;c.lineWidth=1;c.strokeRect(bx+.5,by+.5,w,20);c.beginPath();c.moveTo(p.x,p.y);c.lineTo(bx,r.below?by:by+20);c.stroke();
+   c.fillStyle=INK;c.fillText(r.label,bx+7,by+14)}}
+ c.globalAlpha=1;fxOn=rip.length>0}
+function markers(){const P=(id,x,y)=>{const e=$(id);e.style.left=x+'px';e.style.top=y+'px'};
+ if(S.mode=='map'){const k=SK(),top=$('#head').getBoundingClientRect().bottom+8,X=x=>clamp(x,14,W-14),Y=y=>clamp(y,top,H-10),mx=(X(V.tx)+X(V.tx+1000*k))/2,my=(Y(V.ty)+Y(V.ty+500*k))/2;
+  P('#dN',mx,Y(V.ty-12));P('#dS',mx,Y(V.ty+500*k+11));P('#dW',X(V.tx-16),my);P('#dE',X(V.tx+1000*k+16),my);return}
+ const v=new THREE.Vector3(0,1,0);mesh.localToWorld(v);v.project(cam);
+ let dx=v.x*W/2,dy=-v.y*H/2-OFF;const n=Math.hypot(dx,dy);if(n<1){dx=0;dy=-1}else{dx/=n;dy/=n}
+ const r=Rs(gd)+16,cx=W/2,cy=H/2+OFF;
+ P('#dN',cx+dx*r,cy+dy*r);P('#dS',cx-dx*r,cy-dy*r);P('#dE',cx-dy*r,cy+dx*r);P('#dW',cx+dy*r,cy-dx*r)}
+function setHover(f){if(f===HV)return;HV=f;
+ if(S.mode=='globe'){hx.clearRect(0,0,2048,1024);if(f){hx.beginPath();hPath(LV[1].fs[f.i]);hx.fillStyle=HOVER;hx.fill();hx.beginPath();hPath(LV[1].ol[f.i]);hx.strokeStyle=COAST;hx.lineWidth=.8;hx.stroke()}hTex.needsUpdate=true;hMesh.visible=!!f}
+ dirty=1}
+function hover(){hv=0;if(pm&&S.mode=='map'){setHover(findIn(...pm));return}const ll=mp&&pick(mp[0],mp[1]);setHover(ll?find(ll[0],ll[1],mp[0],mp[1]):null)}
+function frame(now){requestAnimationFrame(frame);
+ if(S.mode=='map'){if(A&&Math.abs(T.k-V.k)>1e-4){V.k+=(T.k-V.k)*.22;if(Math.abs(T.k-V.k)<1e-3)V.k=T.k;V.tx=A.mx-A.bx*SK();V.ty=A.my-A.by*SK();pan();dirty=1;hv=1}
+  if(dirty){draw2D();drawPanels();markers()}}
+ else if(dirty){outer.rotation.x=lat0*PI/180;mesh.rotation.y=-PI/2-lon0*PI/180;cam.position.z=gd;R.render(scene,cam);markers()}
+ dirty=0;if(rip.length||fxOn)fx(now);if(hv)hover()}
+function pan(){const k=SK(),w=1000*k,h=500*k;V.tx=clamp(V.tx,W*.15-w,W*.85);V.ty=clamp(V.ty,H*.15-h,H*.85)}
+/* input */
+const st=$('#st');let dn=null;
+const track=e=>{if(e.pointerType=='touch')return;mp=dn&&dn.mv>=5?null:[e.clientX,e.clientY];hv=1};
+st.addEventListener('pointerleave',()=>{mp=null;hv=1});
+st.addEventListener('pointerdown',e=>{dn={mv:0,lx:e.clientX,ly:e.clientY};st.setPointerCapture(e.pointerId)});
+st.addEventListener('pointermove',e=>{if(!dn)return;const dx=e.clientX-dn.lx,dy=e.clientY-dn.ly;dn.lx=e.clientX;dn.ly=e.clientY;dn.mv+=Math.abs(dx)+Math.abs(dy);
+ if(S.mode=='globe'){const k=57.3/Rs(gd);lon0-=dx*k;lat0=clamp(lat0+dy*k,-85,85)}
+ else{if(dn.mv>=5)rs.moved=1;T.k=V.k;A=null;V.tx+=dx;V.ty+=dy;pan()}dirty=1});
+st.addEventListener('pointermove',track);
+st.addEventListener('pointermove',()=>{if(dn&&dn.mv>=5)st.classList.add('drag')});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>st.addEventListener(n,()=>st.classList.remove('drag')));
+st.addEventListener('pointerup',e=>{if(dn&&dn.mv<5)click(e.clientX,e.clientY);dn=null;track(e)});
+st.addEventListener('wheel',e=>{e.preventDefault();hv=1;const d=e.deltaY*(e.deltaMode==1?16:1);
+ if(S.mode=='globe'){gd=clamp(gd*Math.exp(d*.0012),2.2,9)}
+ else{rs.moved=1;const k=SK();A={mx:e.clientX,my:e.clientY,bx:(e.clientX-V.tx)/k,by:(e.clientY-V.ty)/k};T.k=clamp(T.k*Math.exp(-d*.0018),1,12)}dirty=1},{passive:false});
+function setMode(m){S.mode=m;HV=null;mp=null;if(hMesh)hMesh.visible=false;$('#g').style.display=m=='globe'?'block':'none';$('#m').style.display=m=='map'?'block':'none';
+ document.querySelectorAll('#tgl .b').forEach(b=>b.classList.toggle('on',b.dataset.m==m));pm=null;placePanels();dirty=1;hd()}
+document.querySelectorAll('#tgl .b').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+document.querySelectorAll('#dif .b').forEach(b=>b.onclick=()=>{S.diff=b.dataset.v;document.querySelectorAll('#dif .b').forEach(x=>x.classList.toggle('on',x==b));restart()});
+$('#reg').onchange=e=>{S.region=e.target.value;restart()};
+$('#hint').onclick=e=>{S.hint^=1;e.target.textContent='Hints '+(S.hint?'On':'Off');e.target.classList.toggle('on',!!S.hint);hd()};
+$('#snd').onclick=e=>{S.sound^=1;e.target.textContent='Sound '+(S.sound?'On':'Off');e.target.classList.toggle('on',!!S.sound)};
+$('#rst').onclick=restart;
+function applyTheme(){C=THEMES[S.dark?'dark':'light'];({ink:INK,bd:BD,gr:GR,sky:SKY,ocean:OCEAN,coast:COAST,hover:HOVER}=C);
+ document.body.classList.toggle('dark',!!S.dark);const b=$('#theme');b.textContent='Dark '+(S.dark?'On':'Off');b.classList.toggle('on',!!S.dark);
+ if(mesh){setHover(null);const old=tex;buildTex(LV[1]);mesh.material.map=tex;old.dispose();rim.material.color.set(C.edge);upd()}
+ dirty=1}
+$('#theme').onclick=()=>{S.dark^=1;try{localStorage.setItem('atlas-dark',S.dark)}catch(e){}applyTheme()};
+try{S.dark=+localStorage.getItem('atlas-dark')||0}catch(e){S.dark=0}
+applyTheme();
+$('#hide').onclick=e=>{const h=$('#bd').classList.toggle('x');e.target.textContent=h?'Show':'Hide';placePanels()};
+/* island close-up panels */
+const PANELS=[{rot:0,box:[-85.5,9.5,-58.5,27.5],names:['Bahamas','Jamaica','Antigua and Barb.','St. Kitts and Nevis','Dominica','Saint Lucia','St. Vin. and Gren.','Barbados','Grenada','Trinidad and Tobago']},
+ {rot:-170,box:[130,-25,-168,15],zones:1,names:['Palau','Micronesia','Marshall Is.','Nauru','Kiribati','Tuvalu','Solomon Is.','Vanuatu','Fiji','Samoa','Tonga']}];
+let pm=null;const PS={on:1,open:innerWidth>900?[1,1]:[0,0]};
+try{Object.assign(PS,JSON.parse(localStorage.getItem('atlas-panels')))}catch(e){}
+const savePS=()=>{try{localStorage.setItem('atlas-panels',JSON.stringify(PS))}catch(e){}};
+function placePanels(){const els=[$('#in0'),$('#in1')],cw=Math.round(clamp(Math.min(innerWidth*.24,innerHeight*.4),220,340)),ch=Math.round(cw*170/304);
+ els.forEach((e,i)=>{const o=!!PS.open[i];e.style.display=PS.on&&S.mode=='map'?'block':'none';e.classList.toggle('open',o);e.style.width=o?cw+'px':'max-content';e.querySelector('.b').textContent=o?'Hide':'Show';
+  if(o&&LV&&PANELS[i].w!=cw)buildPanel(i,cw,ch)});
+ const[a,b]=els,low=innerWidth<540?$('#card').offsetHeight+20:10,narrow=innerWidth<=900;
+ a.style.left='12px';a.style.bottom=low+'px';
+ b.style.left=narrow?'12px':'auto';b.style.right=narrow?'auto':'12px';b.style.bottom=(narrow?low+a.offsetHeight+8:10)+'px';
+ const t=$('#ins');t.textContent='Panels '+(PS.on?'On':'Off');t.classList.toggle('on',!!PS.on);dirty=1}
+function buildPanel(i,w,h){const P=PANELS[i],cv=$('#in'+i+' canvas'),d=Math.min(devicePixelRatio||1,2),[x0,y0,x1,y1]=P.box,L=LV[2];
+ P.w=w;P.h=h;P.d=d;P.sig='';cv.width=w*d;cv.height=h*d;cv.style.width=w+'px';cv.style.height=h+'px';
+ P.pr=d3.geoMercator().rotate([P.rot,0]).fitExtent([[0,0],[w,h]],{type:'MultiPoint',coordinates:[[x0,y0],[x1,y0],[x0,y1],[x1,y1]]}).clipExtent([[-5,-5],[w+5,h+5]]);
+ P.g=d3.geoPath(P.pr);const path=x=>new Path2D(P.g(x)||'');P.p=L.fs.map(path);P.bP=path(L.bo);P.cP=path(L.co);
+ P.dots=P.names.map(n=>{const f=feats.find(f=>f.n==n),p=P.pr(f.c);return{f,x:p[0],y:p[1]}});
+ if(!P.zones)return;const vo=d3.Delaunay.from(P.dots,q=>q.x,q=>q.y).voronoi([2,2,w-2,h-2]),R0=30*w/304;
+ // each zone is the area closest to its dot, trimmed to a rough circle
+ P.dots.forEach((p,j)=>{let poly=vo.cellPolygon(j).slice(0,-1);
+  for(let k=0;k<10;k++){const a=k*PI/5+.3,v=q=>(q[0]-p.x)*Math.cos(a)+(q[1]-p.y)*Math.sin(a)-R0,out=[];
+   poly.forEach((q,m)=>{const r=poly[(m+1)%poly.length],A=v(q),B=v(r);if(A<=0)out.push(q);if(A*B<0){const t=A/(A-B);out.push([q[0]+(r[0]-q[0])*t,q[1]+(r[1]-q[1])*t])}});poly=out}
+  p.z=poly})}
+function drawPanels(){PANELS.forEach((P,i)=>{if(!PS.on||!PS.open[i]||!P.p)return;
+ const sig=[P.w,S.dark,HV&&HV.i,[...S.st].join()].join('|');if(sig==P.sig)return;P.sig=sig;
+ const c=$('#in'+i+' canvas').getContext('2d');c.setTransform(P.d,0,0,P.d,0,0);c.lineJoin=c.lineCap='round';c.fillStyle=OCEAN;c.fillRect(0,0,P.w,P.h);
+ for(const f of feats){const p=P.p[f.i],v=S.st.get(f.i);c.fillStyle=C.land;c.fill(p);if(v){c.fillStyle=v==1?C.hit:C.miss;c.fill(p)}}
+ c.strokeStyle=C.border;c.lineWidth=.7;c.stroke(P.bP);c.strokeStyle=COAST;c.lineWidth=.8;c.stroke(P.cP);
+ if(HV){c.fillStyle=HOVER;c.fill(P.p[HV.i]);c.stroke(new Path2D(P.g(LV[2].ol[HV.i])||''))}
+ for(const q of P.dots){if(!q.z)continue;const v=S.st.get(q.f.i);c.beginPath();q.z.forEach((p,j)=>j?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();
+  if(v||HV===q.f){c.fillStyle=v?(v==1?C.hit:C.miss):HOVER;c.fill()}c.setLineDash([4,3]);c.strokeStyle=BD;c.lineWidth=.9;c.stroke();c.setLineDash([])}
+ for(const q of P.dots){const v=S.st.get(q.f.i),on=HV===q.f;c.beginPath();c.arc(q.x,q.y,on?4.6:3.4,0,7);c.fillStyle=v?(v==1?C.ok:C.no):on?BD:C.land;c.fill();c.strokeStyle=INK;c.lineWidth=1.1;c.stroke()}})}
+function findIn(i,x,y){const P=PANELS[i];let best=null,bd=8;for(const q of P.dots){const d=Math.hypot(q.x-x,q.y-y);if(d<bd){bd=d;best=q.f}}
+ if(best)return best;const ll=P.pr.invert([x,y]),land=landAt(ll[0],ll[1]);if(land)return land.q?land:null;
+ const z=P.dots.find(q=>q.z&&d3.polygonContains(q.z,[x,y]));return z?z.f:null}
+/* where a country sits in an open panel, in screen coordinates */
+function panelDot(f){if(S.mode!='map'||!PS.on)return null;
+ for(let i=0;i<2;i++){const q=PS.open[i]&&PANELS[i].dots&&PANELS[i].dots.find(q=>q.f===f);if(q){const r=$('#in'+i+' canvas').getBoundingClientRect();return{x:r.left+q.x,y:r.top+q.y}}}return null}
+[0,1].forEach(i=>{const e=$('#in'+i),cv=e.querySelector('canvas'),at=ev=>{const r=cv.getBoundingClientRect();return[ev.clientX-r.left,ev.clientY-r.top]};
+ e.querySelector('.b').onclick=()=>{PS.open[i]=PS.open[i]?0:1;savePS();placePanels()};
+ cv.addEventListener('pointermove',ev=>{if(ev.pointerType=='touch')return;pm=[i,...at(ev)];hv=1});
+ cv.addEventListener('pointerleave',()=>{pm=null;hv=1});
+ cv.addEventListener('click',ev=>{if(S.t&&!S.lock)answer(findIn(i,...at(ev)),{x:ev.clientX,y:ev.clientY})})});
+$('#ins').onclick=()=>{PS.on=PS.on?0:1;savePS();placePanels()};
+addEventListener('resize',placePanels);
+setMode('map');
+if(innerWidth<=640)$('#hide').click();
+</script></body></html>

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas Learn Prototype</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.8.5/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<style>
+:root{--bg:#fafafa;--w:#fff;--ink:#0f172a;--bd:#94a3b8;--gr:#e2e8f0;--sky:#0284c7;--dim:#475569;--ocean:#f4f5f6;--land:#fff;--off:#e3e5e9;--offline:#cdd2da;--coast:#475569;--hover:#dfe1e5;--pick:#a8d4ec;--ok:#15803d;--okf:#9ccfae;--no:#dc2626;--nof:#f0a8a8;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--sans:Inter,system-ui,sans-serif;--serif:'Source Serif 4',Georgia,serif}
+body.dark{--bg:#1a2233;--w:#222c41;--ink:#eef1f7;--bd:#6f7d99;--gr:#354158;--sky:#4cc3fa;--dim:#b3bdd0;--ocean:#1e283c;--land:#313d55;--off:#252f45;--offline:#39465f;--coast:#adb9ce;--hover:#45526d;--pick:#2f6c93;--ok:#4ade80;--okf:#2f7a53;--no:#f87171;--nof:#8f424c;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ocean);color:var(--ink);font:13px var(--sans);-webkit-user-select:none;user-select:none}
+svg{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
+path.c{fill:var(--off);stroke:var(--offline);stroke-width:.7;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+path.sa{fill:var(--land);stroke:var(--coast);stroke-width:.9}
+path.sa.can:hover{fill:var(--hover)}
+path.sa.pick{fill:var(--pick)}path.sa.pick.can:hover{fill:var(--sky)}
+path.sa.ok{fill:var(--okf)}path.sa.no{fill:var(--nof)}
+text.lb{font:500 12px var(--sans);fill:var(--ink);text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:var(--land);stroke-width:3px}
+#fade{position:absolute;left:0;right:0;top:0;height:200px;background:linear-gradient(var(--bg) 68%,transparent);pointer-events:none}
+.ui{position:absolute}
+#logo{top:8px;left:18px;font:500 34px/1.2 var(--serif);pointer-events:none}
+#head{top:8px;left:50%;transform:translateX(-50%);width:min(600px,calc(100% - 540px));text-align:center;pointer-events:none}
+#head small{display:block;font:500 10px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}
+#head strong{display:block;font:500 clamp(26px,3.4vw,42px)/1.15 var(--serif);margin:2px 0 4px}
+#head p{margin:0 auto;font:400 15px/1.45 var(--sans);max-width:560px}
+#head p b{font-weight:500}
+#bar{left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:8px;white-space:nowrap}
+.b{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--w);color:var(--ink);border:1px solid var(--bd);padding:8px 14px;cursor:pointer}
+.b:hover{border-color:var(--ink)}.b.go{background:var(--ink);color:var(--w);border-color:var(--ink)}
+#bar input{font:400 15px var(--sans);width:220px;padding:6px 10px;border:1px solid var(--ink);border-radius:0;background:var(--w);color:var(--ink);-webkit-user-select:text;user-select:text}
+#card{top:12px;right:16px;width:220px;background:var(--w);border:1px solid var(--ink)}
+.hd{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.hd .b{padding:3px 7px}
+#bd{border-top:1px solid var(--gr);padding:8px 10px}#bd.x{display:none}
+.r{display:flex;justify-content:space-between;align-items:center;font:400 11px var(--mono);padding:2.5px 0;color:var(--dim)}
+.r i{display:inline-block;width:9px;height:9px;border:1px solid var(--bd);margin-left:3px}
+.r i.f{background:var(--ok);border-color:var(--ok)}
+#fc{border-top:1px solid var(--gr);padding:8px 10px}#fc .b{width:100%;padding:6px 4px;font-size:10px}
+#ft{border-top:1px solid var(--gr);padding:8px 10px;display:flex;gap:6px}
+#ft .b{flex:1;padding:6px 4px;font-size:10px}
+@media(max-width:900px){#head{width:calc(100% - 20px);top:88px}#fade{height:250px}#card{top:8px;right:8px;width:170px}#card:has(#bd:not(.x)){z-index:3}}
+</style></head><body>
+<svg id="map"><g id="world"></g><g id="labels"></g></svg>
+<div id="fade"></div>
+<div class="ui" id="logo">Atlas</div>
+<div class="ui" id="head"><small>Loading atlas…</small></div>
+<div class="ui" id="bar"></div>
+<div class="ui" id="card"><div class="hd"><span id="sum">Progress</span><button class="b" id="hide">Hide</button></div>
+<div id="bd"></div><div id="fc"><button class="b" id="final">Take final check</button></div><div id="ft"><button class="b" id="theme">Dark</button><button class="b" id="reset">Start over</button></div></div>
+<script>
+const $=s=>document.querySelector(s);
+/* Teaching order: start with the big anchors, then walk round the continent from neighbor to neighbor */
+const INFO={
+ 'Brazil':"Your anchor. It is nearly half the continent and touches every South American country <b>except Chile and Ecuador</b>.",
+ 'Argentina':"The big wedge in the south, narrowing like an <b>ice cream cone</b>. The Andes divide it from its western neighbor.",
+ 'Chile':"Long and thin like a <b>chili pepper</b>, hung down the Pacific coast.",
+ 'Uruguay':"<b>U for under:</b> Uruguay sits under Brazil, on the Atlantic, across a wide river mouth from Argentina.",
+ 'Paraguay':"<b>P for penned in:</b> no coast at all, wedged between Brazil, Argentina and Bolivia.",
+ 'Bolivia':"<b>Boxed in</b> too. Bolivia and Paraguay are the only landlocked countries here. Bolivia lost its coast to Chile in an 1880s war.",
+ 'Peru':"<b>Peru pokes into the Pacific:</b> its coast holds the westernmost point of the continent.",
+ 'Ecuador':"Ecuador is Spanish for <b>equator</b>, and the equator runs right through it. Look for the small country on the Pacific.",
+ 'Colombia':"The <b>doorway to Central America</b>, and the only country here with both a Pacific and a Caribbean coast.",
+ 'Venezuela':"The name means <b>little Venice</b>. Picture it on the Caribbean coast, next door to Colombia.",
+ 'Guyana':"First of three small neighbors on the north coast. West to east: <b>Guyana, Suriname, French Guiana</b>. Guyana speaks English.",
+ 'Suriname':"The <b>middle one</b> of the three, and the smallest country in South America. East of it is French Guiana, which is part of France."};
+const PAIRS={'Paraguay|Uruguay':"Uruguay is up against the sea. Paraguay is penned in.",
+ 'Bolivia|Paraguay':"Both are landlocked. Bolivia is the bigger one; Paraguay sits to its southeast.",
+ 'Guyana|Suriname':"West to east it goes Guyana, then Suriname. Guyana is the one touching Venezuela.",
+ 'Colombia|Venezuela':"Colombia has the corner and both seas. Venezuela is east of it.",
+ 'Ecuador|Peru':"Ecuador is the small one on the equator. Peru is the large one below it.",
+ 'Argentina|Chile':"Chile is the thin strip on the Pacific. Argentina is the wide wedge on the Atlantic."};
+/* nudge labels that would otherwise collide */
+const NUDGE={'Chile':[-30,-34],'Argentina':[8,6],'Guyana':[-14,-8],'Suriname':[14,8]};
+const ORDER=Object.keys(INFO),KEY='atlas-learn-sa';
+const GAPS=[2,4,8,16,32];
+let F=null,S={rec:{},n:0,test:null,tested:0,last:null},feats={},near={},path,Z=d3.zoomIdentity,zoom,Q=null,timer;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const rec=n=>S.rec[n]||(S.rec[n]={lvl:0,due:0,streak:0,miss:0});
+const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
+
+/* ---------- map ---------- */
+const svg=d3.select('#map'),world=d3.select('#world'),labels=d3.select('#labels');
+function mainPart(f){const g=f.geometry,cs=g.type=='Polygon'?[g.coordinates]:g.coordinates;
+ return{type:'Polygon',coordinates:d3.greatest(cs,c=>d3.geoArea({type:'Polygon',coordinates:c}))}}
+function build(t){
+ const o=t.objects.countries,fs=topojson.feature(t,o).features,nb=topojson.neighbors(o.geometries);
+ const proj=d3.geoNaturalEarth1().rotate([-11,0]).fitSize([1000,500],{type:'Sphere'});path=d3.geoPath(proj);
+ fs.forEach((f,i)=>{const n=f.properties.name;if(n in INFO){feats[n]=f;near[n]=nb[i].map(j=>fs[j].properties.name).filter(x=>x in INFO)}
+  /* leave out specks so the picture stays calm */
+  const g=f.geometry;if(g.type=='MultiPolygon'){const big=mainPart(f).coordinates;
+   f.geometry={type:'MultiPolygon',coordinates:g.coordinates.filter(c=>c[0]===big[0]||d3.geoArea({type:'Polygon',coordinates:c})>1.2e-4)}}});
+ world.selectAll('path').data(fs).join('path').attr('class',f=>'c'+(f.properties.name in INFO?' sa':'')).attr('d',path)
+  .on('click',(e,f)=>{const n=f.properties.name;if(n in INFO&&Q&&Q.onClick)Q.onClick(n)});
+ zoom=d3.zoom().scaleExtent([.8,60]).on('zoom',e=>{Z=e.transform;world.attr('transform',Z);placeLabels()});
+ svg.call(zoom).on('dblclick.zoom',null)}
+/* the part of the screen left free for the map */
+const room=()=>({x0:30,x1:innerWidth-30,y0:innerWidth<=900?280:185,y1:innerHeight-70});
+function fit(names,pad){const bs=names.map(n=>path.bounds(mainPart(feats[n]))),r=room();
+ const x0=d3.min(bs,b=>b[0][0]),y0=d3.min(bs,b=>b[0][1]),x1=d3.max(bs,b=>b[1][0]),y1=d3.max(bs,b=>b[1][1]);
+ const k=Math.min((r.x1-r.x0)/(x1-x0),(r.y1-r.y0)/(y1-y0))*pad;return{k,cx:(x0+x1)/2,cy:(y0+y1)/2}}
+function fly(v,ms=900){const r=room();
+ svg.transition().duration(ms).call(zoom.transform,d3.zoomIdentity.translate((r.x0+r.x1)/2,(r.y0+r.y1)/2).scale(v.k).translate(-v.cx,-v.cy))}
+const whole=()=>fly(fit(ORDER,1));
+/* move in on one country, never so far that the neighbors drop out of sight */
+function close(n){const all=fit(ORDER,1),one=fit([n],.34);if(one.k<=all.k*1.15)return whole();
+ const k=Math.min(one.k,all.k*2.1);fly({k,cx:one.cx,cy:one.cy})}
+function paint(marks={},can=[]){world.selectAll('path.sa').attr('class',f=>{const n=f.properties.name;return'c sa'+(marks[n]?' '+marks[n]:'')+(can.includes(n)?' can':'')})}
+function label(names){labels.selectAll('text').data(names,d=>d).join('text').attr('class','lb').text(d=>d);placeLabels()}
+function placeLabels(){labels.selectAll('text').each(function(n){const[x,y]=Z.apply(path.centroid(mainPart(feats[n])));const[dx,dy]=NUDGE[n]||[0,0];d3.select(this).attr('x',x+dx).attr('y',y+4+dy)})}
+
+/* ---------- screen text and buttons ---------- */
+function head(kicker,title,text){$('#head').innerHTML='<small>'+kicker+'</small><strong>'+title+'</strong><p>'+(text||'')+'</p>'}
+const note=t=>$('#head p').innerHTML=t;
+function bar(btns){$('#bar').innerHTML='';for(const[t,fn,go]of btns){const b=document.createElement('button');b.className='b'+(go?' go':'');b.textContent=t;b.onclick=fn;$('#bar').appendChild(b)}}
+function card(){const done=ORDER.filter(n=>rec(n).lvl>=3).length;$('#sum').textContent=done+' / 12 strong';
+ $('#fc').style.display=S.tested?'block':'none';$('#final').textContent=F?'Leave final check':'Take final check';
+ $('#bd').innerHTML='<div class="r"><span>South America</span><span>'+(S.done?'Complete ✓':'In progress')+'</span></div>'+ORDER.map(n=>{const l=rec(n).lvl;return'<div class="r"><span>'+(l?n:'· · ·')+(rec(n).named?' ★':'')+'</span><span>'+[1,2,3].map(i=>'<i class="'+(i<=l?'f':'')+'"></i>').join('')+'</span></div>'}).join('')+(named()?'<div class="r">★ name typed correctly</div>':'');
+ /* names would give the answers away during the first test */
+ if(!S.tested)$('#bd').innerHTML='<div class="r">Appears after the first check</div>'}
+function reset(){clearTimeout(timer);Q=null;paint();label([])}
+
+/* ---------- 1. first check ---------- */
+function welcome(){reset();whole();card();
+ head('Learn · South America','Let’s see what you know','A quick check of all 12 countries, then lessons built around the ones you miss. Not sure? Press <b>No idea</b> rather than guessing.');
+ bar([['Start the check',()=>{S.test={q:d3.shuffle(ORDER.slice()),i:0,knew:0};test()},1],['Skip to lessons',()=>{S.tested=1;save();next()}]])}
+function test(){reset();const T=S.test;if(T.i>=T.q.length)return results();
+ const n=T.q[T.i];head('First check · '+(T.i+1)+' of 12','Click '+n,'');
+ const answer=hit=>{Q=null;if(hit===n){T.knew++;Object.assign(rec(n),{lvl:2,streak:1,due:S.n+6+T.knew});paint({[n]:'ok'});note('Got it.')}
+   else{note('Noted. We’ll cover it.')}
+  bar([]);T.i++;timer=setTimeout(test,600)};
+ paint({},ORDER);Q={onClick:answer};bar([['No idea',()=>answer(null)]])}
+function results(){const k=S.test.knew;S.tested=1;S.test=null;save();card();paint();
+ head('First check complete','You knew '+k+' of 12',k==12?'Excellent. Next you’ll practise naming them from their shapes.':'Lessons start with the big anchor countries and move from neighbor to neighbor.');
+ bar([['Start learning',next,1]])}
+
+/* ---------- 2. the endless loop ---------- */
+function choose(){const seen=ORDER.filter(n=>rec(n).lvl>0&&n!==S.last),fresh=ORDER.find(n=>!rec(n).lvl);
+ const soonest=a=>d3.least(a,n=>rec(n).due),due=seen.filter(n=>rec(n).due<=S.n);
+ if(due.length)return soonest(due);
+ if(fresh&&ORDER.filter(n=>rec(n).lvl==1).length<3)return fresh;
+ return soonest(seen)||fresh||S.last}
+function next(){F=null;if(!S.done&&!S.offered&&allStrong())return offer();reset();card();const n=choose();S.last=n;const l=rec(n).lvl;save();
+ if(!l)meet(n);else if(l==1)pickOne(n);else if(l==2)find(n);else typeIt(n)}
+function meet(n){paint({[n]:'pick'});close(n);label([n,...near[n].filter(x=>rec(x).lvl)]);
+ head('New country',n,INFO[n]+(near[n].length?'<br><small style="margin-top:4px">Borders '+list(near[n])+'</small>':''));
+ bar([['Got it',()=>{Object.assign(rec(n),{lvl:1,due:S.n+1,streak:0});S.n++;save();next()},1]])}
+/* shared marking for the three question types */
+function mark(n,right,picked,helped){const r=rec(n),Q0=Q&&Q.kind;Q=null;S.n++;
+ if(right){if(!helped){r.lvl=Math.min(3,r.lvl+1);r.streak++}r.due=S.n+(helped?2:GAPS[Math.min(r.streak,4)])}
+ else{r.lvl=Math.max(1,r.lvl-1);r.streak=0;r.miss++;r.due=S.n+2}
+ if(right&&!helped&&Q0=='type')r.named=1;
+ save();card();whole();
+ const wrong=!right&&picked&&picked!==n;paint(wrong?{[n]:'ok',[picked]:'no'}:{[n]:'ok'});label(wrong?[n,picked]:[n]);
+ if(right){head(helped?'Right, with a hint':'Correct',n,'');bar([]);timer=setTimeout(next,1100);return}
+ const pair=picked&&PAIRS[[n,picked].sort().join('|')];
+ head(picked?'Not quite · that was '+picked:'Here it is',n,(pair?'<b>Tell them apart:</b> '+pair:INFO[n])+(r.miss>1&&pair?'<br>'+INFO[n]:''));
+ bar([['Continue',next,1]])}
+function pickOne(n){whole();let others=d3.shuffle(near[n].slice()).slice(0,2);
+ while(others.length<2){const x=ORDER[Math.random()*12|0];if(x!==n&&!others.includes(x))others.push(x)}
+ const set=[n,...others];let helped=0;
+ head('Learning · pick from three','Which one is '+n+'?','Click one of the blue countries.');
+ paint(Object.fromEntries(set.map(x=>[x,'pick'])),set);
+ Q={onClick:x=>{if(set.includes(x))mark(n,x===n,x,helped)}};
+ bar([['Hint',()=>{helped=1;note(INFO[n])}]])}
+function find(n){whole();let hints=0;paint({},ORDER);
+ head('Recall · find it','Click '+n,'');Q={onClick:x=>mark(n,x===n,x,hints)};
+ bar([['Hint',()=>{hints++;note(hints==1?'It borders '+list(near[n])+'.':INFO[n])}],['I don’t know',()=>mark(n,false,null)]])}
+const norm=s=>s.normalize('NFD').replace(/[^a-z]/gi,'').toLowerCase();
+function typos(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!=b[j-1]));p=c}return p[b.length]}
+function typeIt(n){whole();paint({[n]:'pick'});let hints=0;
+ head('Strong · name it','Which country is this?','');
+ Q={kind:'type'};
+ const check=()=>{const v=norm($('#ans').value);if(!v){note('Type a name first.');return}
+  const exact=ORDER.find(x=>norm(x)===v),right=exact?exact===n:typos(v,norm(n))<=1;
+  mark(n,right,right?null:exact||null,hints)};
+ bar([['Check',check,1],['Hint',()=>{hints++;note(hints==1?'It starts with <b>'+n[0]+'</b>.':'<b>'+n.slice(0,3)+'…</b>, '+n.length+' letters.')}],['I don’t know',()=>mark(n,false,null)]]);
+ const i=document.createElement('input');i.id='ans';i.placeholder='Type the name';i.autocomplete='off';i.spellcheck=false;
+ i.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();e.stopPropagation();check()}};$('#bar').prepend(i);i.focus()}
+
+/* ---------- 3. finishing the section ---------- */
+const PASS=11,allStrong=()=>ORDER.every(n=>rec(n).lvl>=3),named=()=>ORDER.filter(n=>rec(n).named).length;
+function offer(){reset();whole();card();S.offered=1;save();
+ head('Ready to finish','All 12 are strong','Take the final check to complete South America: find '+PASS+' of the 12 to pass.');
+ bar([['Take the final check',startFinal,1],['Keep practicing',next]])}
+function startFinal(){reset();F={q:d3.shuffle(ORDER.slice()),i:0,missed:[]};card();ask()}
+function ask(){reset();if(F.i>=F.q.length)return grade();
+ const n=F.q[F.i];whole();head('Final check · '+(F.i+1)+' of 12','Click '+n,'');paint({},ORDER);
+ const answer=x=>{Q=null;const hit=x===n;if(!hit)F.missed.push(n);
+  paint(hit||!x?{[n]:'ok'}:{[n]:'ok',[x]:'no'});label(x&&!hit?[n,x]:[n]);note(hit?'Correct.':x?'That was '+x+'.':'Here it is.');
+  bar([]);F.i++;timer=setTimeout(ask,hit?700:1500)};
+ Q={onClick:answer};bar([['I don’t know',()=>answer(null)]])}
+function grade(){const missed=F.missed,score=ORDER.length-missed.length,passed=score>=PASS;F=null;
+ ORDER.forEach(n=>{const r=rec(n);
+  if(missed.includes(n))Object.assign(r,{lvl:1,streak:0,miss:r.miss+1,due:S.n});
+  else if(passed)Object.assign(r,{lvl:3,streak:Math.max(r.streak,2),due:S.n+4+(Math.random()*12|0)});
+  else if(r.lvl<2)Object.assign(r,{lvl:2,streak:1,due:S.n+8})});
+ if(passed){S.done=1;S.offered=1}save();card();
+ if(passed)return complete(score,missed);
+ head('Final check · not yet','You found '+score+' of 12','You need '+PASS+' to pass. <b>'+list(missed)+'</b> will come back in practice.');
+ bar([['Back to practice',next,1],['Try again',startFinal]])}
+function complete(score,missed){reset();whole();card();paint(Object.fromEntries(ORDER.map(n=>[n,missed.includes(n)?'no':'ok'])));label(missed);
+ head('Section complete','South America',
+  'You found <b>'+score+' of 12</b>.'+(missed.length?' '+list(missed)+' will come back in practice.':'')+' Names mastered by typing: <b>'+named()+' of 12</b>.');
+ bar([['Next section',()=>{head('Next section','Central America','This section isn’t built yet. The prototype only covers South America.');bar([['Keep practicing',next,1]])},1],['Keep practicing',next]])}
+$('#final').onclick=()=>{if(F){F=null;next()}else startFinal()};
+
+/* ---------- controls ---------- */
+addEventListener('keydown',e=>{if(e.key!='Enter'||e.target.tagName=='BUTTON'||e.target.tagName=='INPUT')return;const b=$('#bar .go');if(b)b.click()});
+$('#hide').onclick=e=>{const h=$('#bd').classList.toggle('x');$('#ft').style.display=h?'none':'flex';e.target.textContent=h?'Show':'Hide'};
+const theme=d=>{document.body.classList.toggle('dark',d);try{localStorage.setItem('atlas-dark',d?1:0)}catch(e){}};
+$('#theme').onclick=()=>theme(!document.body.classList.contains('dark'));
+try{theme(!!+localStorage.getItem('atlas-dark'))}catch(e){}
+$('#reset').onclick=()=>{F=null;S={rec:{},n:0,test:null,tested:0,last:null};save();welcome()};
+if(innerWidth<=900)$('#hide').click();
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>path&&whole(),150)});
+fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then(r=>r.json()).then(t=>{build(t);
+ /* open on the whole world, then fly in */
+ const r=room(),k=Math.min((r.x1-r.x0)/1000,(r.y1-r.y0)/500);svg.call(zoom.transform,d3.zoomIdentity.translate((r.x0+r.x1)/2-500*k,(r.y0+r.y1)/2-250*k).scale(k));
+ if(S.tested){card();whole();head('Learn · South America','Welcome back',S.done?'You\u2019ve completed South America. Keep practicing to stay sharp.':'Your progress is saved. Pick up where you left off.');bar([['Continue',next,1]])}
+ else{S.test=null;welcome()}
+}).catch(e=>head('','Map did not load',e.message));
+</script></body></html>
