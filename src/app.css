@@ -1,0 +1,80 @@
+/* Design tokens from the prototypes. Canvas colors live in src/lib/map/palette.ts. */
+:root {
+  --bg: #fafafa;
+  --surface: #fff;
+  --ink: #0f172a;
+  --border: #94a3b8;
+  --divider: #e2e8f0;
+  --sky: #0284c7;
+  --dim: #475569;
+  --halo: #fff;
+  --correct: #15803d;
+  --wrong: #dc2626;
+  --serif: 'Source Serif 4 Variable', Georgia, serif;
+  --sans: Inter, system-ui, -apple-system, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+
+:root.dark {
+  --bg: #1a2233;
+  --surface: #222c41;
+  --ink: #eef1f7;
+  --border: #6f7d99;
+  --divider: #354158;
+  --sky: #4cc3fa;
+  --dim: #b3bdd0;
+  --halo: #1a2233;
+  --correct: #4ade80;
+  --wrong: #f87171;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px/1.4 var(--sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: 2px;
+}
+
+/* Square, mono, uppercase buttons. */
+.btn {
+  font: 500 11px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.btn:hover {
+  border-color: var(--ink);
+}
+.btn.on,
+.btn[aria-pressed='true'] {
+  color: var(--sky);
+  border-color: var(--sky);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

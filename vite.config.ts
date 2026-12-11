@@ -10,6 +10,10 @@ export default defineConfig({
       adapter: adapter(),
     }),
   ],
+  build: {
+    // Three.js (about 130 KB gzipped) is one lazy chunk, loaded only when the player picks GLOBE.
+    chunkSizeWarningLimit: 600,
+  },
   test: {
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
     environment: 'node',

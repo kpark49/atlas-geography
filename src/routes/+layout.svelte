@@ -1,25 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import '@fontsource/inter/latin-400.css';
+  import '@fontsource/inter/latin-500.css';
+  import '@fontsource/jetbrains-mono/latin-400.css';
+  import '@fontsource/jetbrains-mono/latin-500.css';
+  import '@fontsource-variable/source-serif-4/opsz.css';
+  import '../app.css';
 
   let { children }: { children: Snippet } = $props();
 </script>
 
-<main class="page">
-  {@render children()}
-</main>
-
-<style>
-  /* Placeholder styling only. Self-hosted fonts and design tokens come later. */
-  :global(body) {
-    margin: 0;
-    background: #fafafa;
-    color: #0f172a;
-    font-family: system-ui, sans-serif;
-  }
-
-  .page {
-    max-width: 40rem;
-    margin: 0 auto;
-    padding: 3rem 1.5rem;
-  }
-</style>
+{@render children()}

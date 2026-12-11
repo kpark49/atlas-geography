@@ -1,0 +1,396 @@
+/**
+ * Runs the map area of the screen: the flat map or the globe, the effects
+ * layer, the N/S/E/W markers, pointer input and the render loop. It reports
+ * clicks and hovers as country indexes; what they mean is up to the caller.
+ */
+import { COUNTRIES } from '#lib/countries.ts';
+import { EffectsLayer, type Ripple, type RippleAnchor } from './effects';
+import { FlatMapView, MARKER_OFFSET, type Rect } from './flatMap';
+import type { GlobeView } from './globe';
+import type { MapData } from './mapData';
+import type { Mark, MapPalette } from './palette';
+import { resolvePick, type SnapPoint } from './picking';
+
+export type ViewMode = 'map' | 'globe';
+type Direction = 'N' | 'S' | 'E' | 'W';
+
+export interface StageElements {
+  mapCanvas: HTMLCanvasElement;
+  globeCanvas: HTMLCanvasElement;
+  effectsCanvas: HTMLCanvasElement;
+  /** Transparent layer that receives pointer input. */
+  input: HTMLElement;
+  markers: Record<Direction, HTMLElement>;
+}
+
+export interface StageCallbacks {
+  /** A click on the map. `index` is null for ocean or a territory. */
+  onPick(index: number | null, anchor: RippleAnchor): void;
+  onHover(index: number | null): void;
+  /** Where the map may go, and what it must not cover. */
+  layout(): { area: Rect; avoid: Rect[] };
+}
+
+/** Pointer travel (px) after which a press becomes a drag instead of a click. */
+const DRAG_THRESHOLD = 5;
+
+const isPlayable = (index: number) => COUNTRIES[index]?.playable ?? false;
+const isSmall = (map: MapData, index: number) => Boolean(map.countries[index]?.snap);
+
+export class MapStage {
+  private readonly elements: StageElements;
+  private readonly callbacks: StageCallbacks;
+  private readonly map: MapData;
+  private readonly flat: FlatMapView;
+  private readonly effects: EffectsLayer;
+  private globe: GlobeView | null = null;
+  private globeLoading: Promise<GlobeView> | null = null;
+
+  private mode: ViewMode = 'map';
+  private palette: MapPalette;
+  private marks: ReadonlyMap<number, Mark> = new Map();
+  /** Hover from this stage's own pointer, and from outside (the island panels). */
+  private pointerHover: number | null = null;
+  private externalHover: number | null = null;
+  private width = 0;
+  private height = 0;
+  private dpr = 1;
+
+  private frameRequested = false;
+  private dirty = true;
+  private hoverDirty = false;
+  private pointer: { x: number; y: number } | null = null;
+  private press: { travel: number; lastX: number; lastY: number } | null = null;
+  private readonly cleanups: (() => void)[] = [];
+  private destroyed = false;
+
+  constructor(elements: StageElements, map: MapData, palette: MapPalette, callbacks: StageCallbacks) {
+    this.elements = elements;
+    this.map = map;
+    this.palette = palette;
+    this.callbacks = callbacks;
+    this.flat = new FlatMapView(elements.mapCanvas, map);
+    this.effects = new EffectsLayer(elements.effectsCanvas);
+    this.effects.font = `500 11px ${getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace'}`;
+
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const applyMotion = () => {
+      this.flat.setReducedMotion(motion.matches);
+      this.effects.reducedMotion = motion.matches;
+    };
+    applyMotion();
+    this.listen(motion, 'change', applyMotion);
+    this.bindInput();
+    this.resize();
+  }
+
+  /* ---------- setup ---------- */
+
+  private listen<K extends string>(target: EventTarget, type: K, handler: (event: never) => void, options?: AddEventListenerOptions): void {
+    const listener = handler as EventListener;
+    target.addEventListener(type, listener, options);
+    this.cleanups.push(() => target.removeEventListener(type, listener, options));
+  }
+
+  private bindInput(): void {
+    const input = this.elements.input;
+    this.listen(input, 'pointerdown', (e: PointerEvent) => {
+      this.press = { travel: 0, lastX: e.clientX, lastY: e.clientY };
+      input.setPointerCapture(e.pointerId);
+    });
+    this.listen(input, 'pointermove', (e: PointerEvent) => {
+      if (this.press) {
+        const dx = e.clientX - this.press.lastX;
+        const dy = e.clientY - this.press.lastY;
+        this.press.lastX = e.clientX;
+        this.press.lastY = e.clientY;
+        this.press.travel += Math.abs(dx) + Math.abs(dy);
+        if (this.press.travel >= DRAG_THRESHOLD) {
+          input.classList.add('dragging');
+          if (this.mode === 'globe') this.globe?.rotateBy(dx, dy);
+          else this.flat.panBy(dx, dy);
+          this.invalidate();
+        }
+      }
+      this.trackPointer(e);
+    });
+    this.listen(input, 'pointerup', (e: PointerEvent) => {
+      if (this.press && this.press.travel < DRAG_THRESHOLD) this.click(e.clientX, e.clientY);
+      this.press = null;
+      input.classList.remove('dragging');
+      this.trackPointer(e);
+    });
+    this.listen(input, 'pointercancel', () => {
+      this.press = null;
+      input.classList.remove('dragging');
+    });
+    this.listen(input, 'pointerleave', () => {
+      this.pointer = null;
+      this.hoverDirty = true;
+      this.requestFrame();
+    });
+    this.listen(
+      input,
+      'wheel',
+      (e: WheelEvent) => {
+        e.preventDefault();
+        const delta = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+        if (this.mode === 'globe') this.globe?.zoomBy(delta);
+        else this.flat.zoomAt(e.clientX, e.clientY, delta);
+        this.hoverDirty = true;
+        this.invalidate();
+      },
+      { passive: false },
+    );
+  }
+
+  private trackPointer(e: PointerEvent): void {
+    if (e.pointerType === 'touch') return;
+    this.pointer = this.press && this.press.travel >= DRAG_THRESHOLD ? null : { x: e.clientX, y: e.clientY };
+    this.hoverDirty = true;
+    this.requestFrame();
+  }
+
+  /* ---------- public API ---------- */
+
+  resize(): void {
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.flat.resize(this.width, this.height, this.dpr);
+    this.effects.resize(this.width, this.height, this.dpr);
+    this.globe?.resize(this.width, this.height, this.dpr);
+    this.refit();
+  }
+
+  /** Re-fit the map to the free area (after a resize or when the options card opens or closes). */
+  refit(force = false): void {
+    const { area, avoid } = this.callbacks.layout();
+    this.flat.fit(area, avoid, force);
+    this.invalidate();
+  }
+
+  setPalette(palette: MapPalette): void {
+    this.palette = palette;
+    this.globe?.setPalette(palette);
+    this.invalidate();
+  }
+
+  setMarks(marks: ReadonlyMap<number, Mark>): void {
+    this.marks = marks;
+    this.globe?.setMarks(marks);
+    this.invalidate();
+  }
+
+  setExternalHover(index: number | null): void {
+    if (index === this.externalHover) return;
+    this.externalHover = index;
+    this.syncHover();
+  }
+
+  get view(): ViewMode {
+    return this.mode;
+  }
+
+  /** Switch between the flat map and the globe. The globe code loads on first use. */
+  async setView(mode: ViewMode): Promise<void> {
+    if (mode === 'globe' && !this.globe) {
+      this.globeLoading ??= import('./globe').then(async ({ createGlobe }) => {
+        const globe = await createGlobe(this.elements.globeCanvas, this.palette);
+        globe.resize(this.width, this.height, this.dpr);
+        globe.fitDistance();
+        globe.setMarks(this.marks);
+        return globe;
+      });
+      try {
+        this.globe = await this.globeLoading;
+      } catch (error) {
+        this.globeLoading = null;
+        throw error;
+      }
+      if (this.destroyed) return this.globe.dispose();
+    }
+    this.mode = mode;
+    this.elements.globeCanvas.style.display = mode === 'globe' ? 'block' : 'none';
+    this.elements.mapCanvas.style.display = mode === 'map' ? 'block' : 'none';
+    this.pointerHover = null;
+    this.effects.clear();
+    this.syncHover();
+    this.invalidate();
+  }
+
+  addRipple(ripple: Ripple): void {
+    this.effects.add(ripple);
+    this.requestFrame();
+  }
+
+  clearRipples(): void {
+    this.effects.clear();
+    this.requestFrame();
+  }
+
+  /** A ripple anchor at a country's label point. */
+  anchorFor(index: number): RippleAnchor {
+    const country = this.map.countries[index];
+    return { kind: 'place', mapX: country.label[0], mapY: country.label[1], lon: country.lonLat[0], lat: country.lonLat[1] };
+  }
+
+  /** Where a country's label point is on screen right now (for tests and debugging). */
+  screenPointOf(index: number): { x: number; y: number } | null {
+    return this.projectAnchor(this.anchorFor(index) as Extract<RippleAnchor, { kind: 'place' }>);
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    for (const cleanup of this.cleanups) cleanup();
+    this.globe?.dispose();
+  }
+
+  /* ---------- picking ---------- */
+
+  /** The country a screen point means (after snapping), and where it is. */
+  private pickAt(x: number, y: number): { index: number | null; anchor: RippleAnchor } | null {
+    if (this.mode === 'globe') {
+      const globe = this.globe;
+      const lonLat = globe?.lonLatAt(x, y);
+      if (!globe || !lonLat) return null;
+      const under = globe.countryAt(lonLat[0], lonLat[1]);
+      const index = resolvePick({
+        under,
+        underPlayable: under !== null && isPlayable(under),
+        underIsSmall: under !== null && isSmall(this.map, under),
+        pointer: { x, y },
+        snapPoints: this.snapPoints((lon, lat) => {
+          const p = globe.project(lon, lat);
+          return p.visible ? p : null;
+        }),
+      });
+      return { index, anchor: { kind: 'place', mapX: NaN, mapY: NaN, lon: lonLat[0], lat: lonLat[1] } };
+    }
+    if (!this.flat.contains(x, y)) return null;
+    const under = this.flat.countryAt(x, y);
+    const [mapX, mapY] = this.flat.toMap(x, y);
+    const index = resolvePick({
+      under,
+      underPlayable: under !== null && isPlayable(under),
+      underIsSmall: under !== null && isSmall(this.map, under),
+      pointer: { x, y },
+      snapPoints: this.snapPoints(null),
+    });
+    return { index, anchor: { kind: 'place', mapX, mapY, lon: NaN, lat: NaN } };
+  }
+
+  private snapPoints(projectGlobe: ((lon: number, lat: number) => { x: number; y: number } | null) | null): SnapPoint[] {
+    const points: SnapPoint[] = [];
+    this.map.countries.forEach((country, index) => {
+      for (const [mapX, mapY, lon, lat] of country.snap ?? []) {
+        if (projectGlobe) {
+          const p = projectGlobe(lon, lat);
+          if (p) points.push({ index, x: p.x, y: p.y });
+        } else {
+          const [x, y] = this.flat.toScreen(mapX, mapY);
+          points.push({ index, x, y });
+        }
+      }
+    });
+    return points;
+  }
+
+  private click(x: number, y: number): void {
+    const picked = this.pickAt(x, y);
+    if (picked) this.callbacks.onPick(picked.index, picked.anchor);
+  }
+
+  private updatePointerHover(): void {
+    this.hoverDirty = false;
+    const next = this.pointer ? (this.pickAt(this.pointer.x, this.pointer.y)?.index ?? null) : null;
+    if (next === this.pointerHover) return;
+    this.pointerHover = next;
+    this.callbacks.onHover(next);
+    this.syncHover();
+  }
+
+  private get hover(): number | null {
+    return this.externalHover ?? this.pointerHover;
+  }
+
+  private syncHover(): void {
+    this.globe?.setHover(this.mode === 'globe' ? this.hover : null);
+    this.invalidate();
+  }
+
+  /* ---------- rendering ---------- */
+
+  private invalidate(): void {
+    this.dirty = true;
+    this.requestFrame();
+  }
+
+  private requestFrame(): void {
+    if (this.frameRequested || this.destroyed) return;
+    this.frameRequested = true;
+    requestAnimationFrame((now) => this.frame(now));
+  }
+
+  /** Called when finer map detail has loaded. */
+  detailLoaded(): void {
+    this.invalidate();
+  }
+
+  private projectAnchor = (anchor: Extract<RippleAnchor, { kind: 'place' }>): { x: number; y: number } | null => {
+    if (this.mode === 'globe') {
+      if (!this.globe || Number.isNaN(anchor.lon)) return null;
+      const p = this.globe.project(anchor.lon, anchor.lat);
+      return p.visible ? p : null;
+    }
+    if (Number.isNaN(anchor.mapX)) return null;
+    const [x, y] = this.flat.toScreen(anchor.mapX, anchor.mapY);
+    return { x, y };
+  };
+
+  private frame(now: number): void {
+    this.frameRequested = false;
+    if (this.destroyed) return;
+    let animating = false;
+    if (this.mode === 'map' && this.flat.step()) {
+      animating = true;
+      this.dirty = true;
+      this.hoverDirty = true;
+    }
+    if (this.hoverDirty) this.updatePointerHover();
+    if (this.dirty) {
+      this.dirty = false;
+      if (this.mode === 'map') this.flat.draw({ marks: this.marks, hover: this.hover, palette: this.palette });
+      else this.globe?.render();
+      this.placeMarkers();
+    }
+    if (this.effects.active) {
+      this.effects.draw(now, this.projectAnchor, this.palette);
+      animating ||= this.effects.active;
+    }
+    if (animating) this.requestFrame();
+  }
+
+  private placeMarkers(): void {
+    const set = (direction: Direction, x: number, y: number) => {
+      const el = this.elements.markers[direction];
+      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    };
+    if (this.mode === 'globe' && this.globe) {
+      const points = this.globe.compass();
+      for (const direction of ['N', 'S', 'E', 'W'] as const) set(direction, points[direction].x, points[direction].y);
+      return;
+    }
+    const b = this.flat.bounds();
+    const { area } = this.callbacks.layout();
+    const top = area.y0 - MARKER_OFFSET;
+    const clampX = (x: number) => Math.max(14, Math.min(this.width - 14, x));
+    const clampY = (y: number) => Math.max(top, Math.min(this.height - 10, y));
+    const midX = (clampX(b.x0) + clampX(b.x1)) / 2;
+    const midY = (clampY(b.y0) + clampY(b.y1)) / 2;
+    set('N', midX, clampY(b.y0 - 12));
+    set('S', midX, clampY(b.y1 + 11));
+    set('W', clampX(b.x0 - MARKER_OFFSET), midY);
+    set('E', clampX(b.x1 + MARKER_OFFSET), midY);
+  }
+}
