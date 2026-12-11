@@ -40,6 +40,19 @@ fast, maintainable and good to use, and explain notable choices briefly.
 Check with the owner before changes to product direction, such as dropping a
 prototype feature or changing which places count as countries.
 
+## Countries (decided by the owner)
+- Playable: the 193 UN members plus Palestine, Vatican City, Taiwan and Kosovo
+  (197 in all). Every other territory (Greenland, Puerto Rico, Western Sahara,
+  Antarctica and so on) is drawn but not clickable.
+- Merged into one country: Somaliland into Somalia, N. Cyprus into Cyprus,
+  Hong Kong and Macao into China, Siachen Glacier into India.
+- Other borders stay as `world-atlas` draws them (de facto lines), including
+  Crimea and the Golan Heights.
+- `world-atlas` lacks Tuvalu: add it as a small circle. Kosovo has no numeric
+  id in the data: use `XKX`.
+- Display names are the familiar English ones, e.g. "Turkey" (not "Türkiye"),
+  "North Macedonia", "Eswatini". Accept common alternatives as typed answers.
+
 ## Design direction
 Minimalist, paper-white cartography with a matching dark theme, as in the
 prototypes: serif titles, small mono UI labels, a sky-blue accent, square
