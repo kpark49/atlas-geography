@@ -7,7 +7,7 @@
 
 <nav>
   <ul>
-    <li><a href="/map-quiz">Map quiz</a></li>
-    <li><a href="/learn-mode">Learning mode</a></li>
+    <li><a href="/world-map-quiz">Map quiz</a></li>
+    <li><a href="/learn">Learning mode</a></li>
   </ul>
 </nav>

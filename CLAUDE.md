@@ -13,7 +13,7 @@ Full spec: `docs/spec.md`. Read the relevant section before building a feature.
 ## Stack
 - **Decided:** SvelteKit 3 + TypeScript with `@sveltejs/adapter-static`, built with
   Vite, hosted on Cloudflare Pages. Every route is prerendered to static HTML in `build/`.
-- Routes: `/` (home), `/map-quiz`, `/learn-mode`.
+- Routes: `/` (home), `/world-map-quiz`, `/learn` (keyword URLs for SEO; see spec §13).
 - SvelteKit 3 notes: config lives in `vite.config.ts` (no `svelte.config.js`).
   Import shared code with subpath imports (`#lib/...`, `#data/...`, defined in
   `package.json` "imports"); `$lib` no longer exists.
