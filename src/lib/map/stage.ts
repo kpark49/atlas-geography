@@ -4,12 +4,12 @@
  * clicks and hovers as country indexes; what they mean is up to the caller.
  */
 import { COUNTRIES } from '#lib/countries.ts';
-import { EffectsLayer, type Ripple, type RippleAnchor } from './effects';
+import { EffectsLayer, type MapDot, type Ripple, type RippleAnchor } from './effects';
 import { FlatMapView, MARKER_OFFSET, type Rect } from './flatMap';
 import type { GlobeView } from './globe';
 import type { MapData } from './mapData';
 import type { Mark, MapPalette } from './palette';
-import { resolvePick, type SnapPoint } from './picking';
+import { dotAt, resolvePick, type SnapPoint } from './picking';
 
 export type ViewMode = 'map' | 'globe';
 type Direction = 'N' | 'S' | 'E' | 'W';
@@ -36,6 +36,8 @@ const DRAG_THRESHOLD = 5;
 
 const isPlayable = (index: number) => COUNTRIES[index]?.playable ?? false;
 const isSmall = (map: MapData, index: number) => Boolean(map.countries[index]?.snap);
+/** On the flat map, a dot is dropped once its country is zoomed to at least this width (px). */
+const DOT_HIDE_WIDTH = 28;
 
 export class MapStage {
   private readonly elements: StageElements;
@@ -63,6 +65,8 @@ export class MapStage {
   private press: { travel: number; lastX: number; lastY: number } | null = null;
   private readonly cleanups: (() => void)[] = [];
   private destroyed = false;
+  /** Countries drawn with a clickable dot. */
+  private readonly dotIndexes: number[];
 
   constructor(elements: StageElements, map: MapData, palette: MapPalette, callbacks: StageCallbacks) {
     this.elements = elements;
@@ -70,6 +74,7 @@ export class MapStage {
     this.palette = palette;
     this.callbacks = callbacks;
     this.flat = new FlatMapView(elements.mapCanvas, map);
+    this.dotIndexes = map.countries.flatMap((country, index) => (country.dot ? [index] : []));
     this.effects = new EffectsLayer(elements.effectsCanvas);
     this.effects.font = `500 11px ${getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace'}`;
 
@@ -253,6 +258,8 @@ export class MapStage {
     if (this.mode === 'globe') {
       const globe = this.globe;
       const lonLat = globe?.lonLatAt(x, y);
+      const dot = dotAt(this.dotPoints(), { x, y });
+      if (dot !== null) return { index: dot, anchor: this.anchorFor(dot) };
       if (!globe || !lonLat) return null;
       const under = globe.countryAt(lonLat[0], lonLat[1]);
       const index = resolvePick({
@@ -267,6 +274,8 @@ export class MapStage {
       });
       return { index, anchor: { kind: 'place', mapX: NaN, mapY: NaN, lon: lonLat[0], lat: lonLat[1] } };
     }
+    const dot = dotAt(this.dotPoints(), { x, y });
+    if (dot !== null) return { index: dot, anchor: this.anchorFor(dot) };
     if (!this.flat.contains(x, y)) return null;
     const under = this.flat.countryAt(x, y);
     const [mapX, mapY] = this.flat.toMap(x, y);
@@ -278,6 +287,23 @@ export class MapStage {
       snapPoints: this.snapPoints(null),
     });
     return { index, anchor: { kind: 'place', mapX, mapY, lon: NaN, lat: NaN } };
+  }
+
+  /** Where each visible map dot is on screen. */
+  private dotPoints(): SnapPoint[] {
+    const points: SnapPoint[] = [];
+    for (const index of this.dotIndexes) {
+      const country = this.map.countries[index];
+      if (this.mode === 'globe') {
+        const p = this.globe?.project(country.lonLat[0], country.lonLat[1]);
+        if (p?.visible) points.push({ index, x: p.x, y: p.y });
+      } else {
+        if ((country.bbox[2] - country.bbox[0]) * this.flat.scale >= DOT_HIDE_WIDTH) continue;
+        const [x, y] = this.flat.toScreen(country.label[0], country.label[1]);
+        points.push({ index, x, y });
+      }
+    }
+    return points;
   }
 
   private snapPoints(projectGlobe: ((lon: number, lat: number) => { x: number; y: number } | null) | null): SnapPoint[] {
@@ -358,14 +384,18 @@ export class MapStage {
       this.hoverDirty = true;
     }
     if (this.hoverDirty) this.updatePointerHover();
+    const drawn = this.dirty;
     if (this.dirty) {
       this.dirty = false;
       if (this.mode === 'map') this.flat.draw({ marks: this.marks, hover: this.hover, palette: this.palette });
       else this.globe?.render();
       this.placeMarkers();
     }
-    if (this.effects.active) {
-      this.effects.draw(now, this.projectAnchor, this.palette);
+    // The effects layer also carries the map dots, so it redraws whenever the map does.
+    if (drawn || this.effects.active) {
+      const hover = this.hover;
+      const dots: MapDot[] = this.dotPoints().map(({ index, x, y }) => ({ x, y, mark: this.marks.get(index), hovered: hover === index }));
+      this.effects.draw(now, this.projectAnchor, this.palette, dots);
       animating ||= this.effects.active;
     }
     if (animating) this.requestFrame();

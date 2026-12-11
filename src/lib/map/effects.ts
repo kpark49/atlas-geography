@@ -3,7 +3,19 @@
  * A ripple is either fixed on screen or tied to a place on the map, so it
  * follows the map (or globe) while the player pans or rotates.
  */
-import type { MapPalette } from './palette';
+import type { Mark, MapPalette } from './palette';
+
+/** A tiny country's clickable dot, in screen pixels. */
+export interface MapDot {
+  x: number;
+  y: number;
+  mark: Mark | undefined;
+  hovered: boolean;
+}
+
+/** Dot radius (px), a touch larger than the island panels' dots since these sit on the full map. */
+const DOT_RADIUS = 4.2;
+const DOT_HOVER_RADIUS = 5.6;
 
 export type RippleAnchor =
   | { kind: 'screen'; x: number; y: number }
@@ -66,10 +78,11 @@ export class EffectsLayer {
     return this.ripples.length > 0 || this.hadContent;
   }
 
-  draw(now: number, project: PlaceProjector, palette: MapPalette): void {
+  draw(now: number, project: PlaceProjector, palette: MapPalette, dots: readonly MapDot[] = []): void {
     const c = this.context;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.clearRect(0, 0, this.width, this.height);
+    this.drawDots(dots, palette);
     this.ripples = this.ripples.filter((r) => now - r.start < r.life);
     this.hadContent = this.ripples.length > 0;
     c.font = this.font;
@@ -122,5 +135,20 @@ export class EffectsLayer {
       }
     }
     c.globalAlpha = 1;
+  }
+
+  /** Same look as the island panels' dots: filled when answered, ringed in ink. */
+  private drawDots(dots: readonly MapDot[], palette: MapPalette): void {
+    const c = this.context;
+    c.globalAlpha = 1;
+    c.lineWidth = 1.1;
+    c.strokeStyle = palette.ink;
+    for (const dot of dots) {
+      c.beginPath();
+      c.arc(dot.x, dot.y, dot.hovered ? DOT_HOVER_RADIUS : DOT_RADIUS, 0, Math.PI * 2);
+      c.fillStyle = dot.mark ? (dot.mark === 'correct' ? palette.correct : palette.wrong) : dot.hovered ? palette.muted : palette.land;
+      c.fill();
+      c.stroke();
+    }
   }
 }

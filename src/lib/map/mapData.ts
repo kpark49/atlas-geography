@@ -18,6 +18,8 @@ export interface CountryGeometry {
   area: number;
   /** For small countries: [mapX, mapY, lon, lat] of each part, used to make them easy to click. */
   snap?: [number, number, number, number][];
+  /** Drawn with a clickable dot at its label point (the tiniest countries). */
+  dot?: true;
 }
 
 interface LevelData {

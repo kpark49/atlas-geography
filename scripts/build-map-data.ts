@@ -57,6 +57,8 @@ const SMALL_COUNTRY_AREA = 0.001;
 const SMALL_PART_AREA = 2e-4;
 /** Playable countries at or below this area get snap points for easy clicking. */
 const SNAP_AREA = 0.0006;
+/** Tiny countries drawn with a clickable dot on the main map and globe, like the island panels. */
+const MAP_DOT_IDS = new Set(['LUX', 'LIE', 'VAT', 'AND', 'MLT', 'MCO', 'BHR', 'SGP', 'TLS']);
 const EARTH_RADIUS_KM = 6371;
 
 const GLOBE_WIDTH = 2000;
@@ -420,6 +422,7 @@ function main() {
         return [round(sx), round(sy), round(center[0], 3), round(center[1], 3)];
       });
     }
+    if (MAP_DOT_IDS.has(facts[i].id)) meta.dot = true;
     return meta;
   });
 
