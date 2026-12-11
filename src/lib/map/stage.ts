@@ -59,6 +59,8 @@ export class MapStage {
   private dpr = 1;
 
   private frameRequested = false;
+  /** Time of the previous frame, or 0 when the loop was idle. */
+  private lastFrame = 0;
   private dirty = true;
   private hoverDirty = false;
   private pointer: { x: number; y: number } | null = null;
@@ -139,7 +141,8 @@ export class MapStage {
       'wheel',
       (e: WheelEvent) => {
         e.preventDefault();
-        const delta = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+        // Lines (Firefox mouse wheels) become pixels; trackpad pinches (ctrlKey) send tiny deltas, so boost them.
+        const delta = e.deltaY * (e.deltaMode === 1 ? 16 : 1) * (e.ctrlKey ? 4 : 1);
         if (this.mode === 'globe') this.globe?.zoomBy(delta);
         else this.flat.zoomAt(e.clientX, e.clientY, delta);
         this.hoverDirty = true;
@@ -383,7 +386,9 @@ export class MapStage {
     this.frameRequested = false;
     if (this.destroyed) return;
     let animating = false;
-    if (this.mode === 'map' && this.flat.step()) {
+    const elapsed = this.lastFrame ? now - this.lastFrame : 16;
+    this.lastFrame = now;
+    if (this.mode === 'map' && this.flat.step(elapsed)) {
       animating = true;
       this.dirty = true;
       this.hoverDirty = true;
@@ -404,6 +409,7 @@ export class MapStage {
       animating ||= this.effects.active;
     }
     if (animating) this.requestFrame();
+    else this.lastFrame = 0;
   }
 
   private placeMarkers(): void {

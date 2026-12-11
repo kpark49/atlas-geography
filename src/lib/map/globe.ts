@@ -46,6 +46,8 @@ const HALF_FOV = (FIELD_OF_VIEW / 2) * (Math.PI / 180);
 const VERTICAL_OFFSET = 50;
 const MIN_DISTANCE = 2.2;
 const MAX_DISTANCE = 9;
+/** Camera distance change per pixel of wheel delta: about ×1.18 per notch, which feels like the flat map's ×1.3. */
+const GLOBE_ZOOM_SENSITIVITY = Math.log(1.3) / 160;
 const MAX_LATITUDE = 85;
 const HOVER_TEXTURE_WIDTH = 2048;
 const DEG = Math.PI / 180;
@@ -228,7 +230,7 @@ export class GlobeView {
   }
 
   zoomBy(deltaY: number): void {
-    this.distance = clamp(this.distance * Math.exp(deltaY * 0.0012), MIN_DISTANCE, MAX_DISTANCE);
+    this.distance = clamp(this.distance * Math.exp(deltaY * GLOBE_ZOOM_SENSITIVITY), MIN_DISTANCE, MAX_DISTANCE);
   }
 
   private updateOrientation(): void {
