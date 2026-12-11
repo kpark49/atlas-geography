@@ -19,7 +19,6 @@ import {
   geoArea,
   geoBounds,
   geoCentroid,
-  geoCircle,
   geoEquirectangular,
   geoGraticule10,
   geoMercator,
@@ -94,6 +93,15 @@ const LABEL_OVERRIDES: Record<string, [number, number]> = { Kiribati: [173, 1.4]
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type AnyTopology = any;
 type AnyGeometry = any;
+
+/** Tuvalu is missing from the 1:50m data, so its nine atolls come from the 1:10m data, at full detail. */
+function loadTuvalu(): Feature<MultiPolygon> {
+  const fine = require('world-atlas/countries-10m.json') as AnyTopology;
+  const geometry = fine.objects.countries.geometries.find((g: AnyGeometry) => g.properties.name === 'Tuvalu');
+  if (!geometry) throw new Error('Tuvalu not found in countries-10m');
+  const feature = topojson.feature(fine, geometry) as unknown as Feature<MultiPolygon>;
+  return { type: 'Feature', properties: { name: 'Tuvalu' }, geometry: feature.geometry };
+}
 
 function loadTopology(): AnyTopology {
   return structuredClone(require('world-atlas/countries-50m.json'));
@@ -374,12 +382,7 @@ function main() {
   const neighbors = neighborNames(topology);
   pruneIslands(topology);
 
-  const tuvalu: Feature<Polygon> = {
-    type: 'Feature',
-    properties: { name: 'Tuvalu' },
-    // Missing from the 1:50m data, so drawn as a small circle.
-    geometry: geoCircle().center([178.7, -8]).radius(0.9)() as Polygon,
-  };
+  const tuvalu = loadTuvalu();
   const original = [
     ...(topojson.feature(topology, topology.objects.countries) as unknown as { features: Feature<Polygon | MultiPolygon>[] }).features,
     tuvalu,
@@ -405,7 +408,7 @@ function main() {
   const encodeFlat = makeEncoder(projection);
   const flatPath = geoPath(projection);
 
-  const areas = original.map((f) => (f.properties!.name === 'Tuvalu' ? 26 / EARTH_RADIUS_KM ** 2 : geoArea(f)));
+  const areas = original.map((f) => geoArea(f));
   const countryMeta = original.map((feature, i) => {
     const name = names[i];
     const lonLat = LABEL_OVERRIDES[name] ?? (geoCentroid(feature) as [number, number]);
