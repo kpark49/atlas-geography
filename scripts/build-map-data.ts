@@ -57,7 +57,7 @@ const SMALL_PART_AREA = 2e-4;
 /** Playable countries at or below this area get snap points for easy clicking. */
 const SNAP_AREA = 0.0006;
 /** Tiny countries drawn with a clickable dot on the main map and globe, like the island panels. */
-const MAP_DOT_IDS = new Set(['LUX', 'LIE', 'VAT', 'SMR', 'AND', 'MLT', 'MCO', 'BHR', 'SGP', 'TLS', 'GMB', 'COM', 'SYC', 'MUS']);
+const MAP_DOT_IDS = new Set(['LUX', 'LIE', 'VAT', 'SMR', 'AND', 'MLT', 'MCO', 'BHR', 'SGP', 'TLS', 'GMB', 'COM', 'SYC', 'MUS', 'STP']);
 /** Dots placed off the label point, as [longitude, latitude]: Bahrain's sits a little north, clear of Qatar. */
 const DOT_POSITIONS: Record<string, [number, number]> = { BHR: [50.55, 26.45] };
 /** Pieces left off the map entirely, as [shape name, longitude, latitude] near the piece's centre. */
