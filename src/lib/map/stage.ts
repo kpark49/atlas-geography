@@ -237,6 +237,8 @@ export class MapStage {
   /** A ripple anchor at a country's label point. */
   anchorFor(index: number): RippleAnchor {
     const country = this.map.countries[index];
+    // Countries with a dot ripple on the dot.
+    if (country.dot) return { kind: 'place', mapX: country.dot[0], mapY: country.dot[1], lon: country.dot[2], lat: country.dot[3] };
     return { kind: 'place', mapX: country.label[0], mapY: country.label[1], lon: country.lonLat[0], lat: country.lonLat[1] };
   }
 
@@ -294,12 +296,13 @@ export class MapStage {
     const points: SnapPoint[] = [];
     for (const index of this.dotIndexes) {
       const country = this.map.countries[index];
+      const [mapX, mapY, lon, lat] = country.dot!;
       if (this.mode === 'globe') {
-        const p = this.globe?.project(country.lonLat[0], country.lonLat[1]);
+        const p = this.globe?.project(lon, lat);
         if (p?.visible) points.push({ index, x: p.x, y: p.y });
       } else {
         if ((country.bbox[2] - country.bbox[0]) * this.flat.scale >= DOT_HIDE_WIDTH) continue;
-        const [x, y] = this.flat.toScreen(country.label[0], country.label[1]);
+        const [x, y] = this.flat.toScreen(mapX, mapY);
         points.push({ index, x, y });
       }
     }
@@ -309,6 +312,8 @@ export class MapStage {
   private snapPoints(projectGlobe: ((lon: number, lat: number) => { x: number; y: number } | null) | null): SnapPoint[] {
     const points: SnapPoint[] = [];
     this.map.countries.forEach((country, index) => {
+      // Countries with a dot are picked by the dot alone.
+      if (country.dot) return;
       for (const [mapX, mapY, lon, lat] of country.snap ?? []) {
         if (projectGlobe) {
           const p = projectGlobe(lon, lat);

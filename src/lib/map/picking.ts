@@ -44,7 +44,7 @@ export function resolvePick({ under, underPlayable, underIsSmall, pointer, snapP
 }
 
 /** A map dot this close (px) to the pointer is picked before anything else. */
-export const DOT_HIT_RADIUS = 10;
+export const DOT_HIT_RADIUS = 3;
 
 /** The dot nearest the pointer within the hit radius, or null. */
 export function dotAt(dots: readonly SnapPoint[], pointer: { x: number; y: number }, radius = DOT_HIT_RADIUS): number | null {

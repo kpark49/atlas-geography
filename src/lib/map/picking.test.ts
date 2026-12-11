@@ -30,10 +30,10 @@ describe('dotAt', () => {
     { index: 2, x: 112, y: 100 },
   ];
   it('picks the nearest dot within reach', () => {
-    expect(dotAt(dots, { x: 104, y: 100 })).toBe(1);
-    expect(dotAt(dots, { x: 108, y: 100 })).toBe(2);
+    expect(dotAt(dots, { x: 102, y: 100 })).toBe(1);
+    expect(dotAt(dots, { x: 110, y: 100 })).toBe(2);
   });
   it('ignores dots out of reach', () => {
-    expect(dotAt(dots, { x: 100, y: 130 })).toBe(null);
+    expect(dotAt(dots, { x: 100, y: 104 })).toBe(null);
   });
 });

@@ -13,9 +13,9 @@ export interface MapDot {
   hovered: boolean;
 }
 
-/** Dot radius (px), a touch larger than the island panels' dots since these sit on the full map. */
-const DOT_RADIUS = 4.2;
-const DOT_HOVER_RADIUS = 5.6;
+/** Dot radius (px); hovered dots grow by a third, as in the island panels. */
+const DOT_RADIUS = 1.8;
+const DOT_HOVER_GROWTH = 4 / 3;
 
 export type RippleAnchor =
   | { kind: 'screen'; x: number; y: number }
@@ -145,7 +145,7 @@ export class EffectsLayer {
     c.strokeStyle = palette.ink;
     for (const dot of dots) {
       c.beginPath();
-      c.arc(dot.x, dot.y, dot.hovered ? DOT_HOVER_RADIUS : DOT_RADIUS, 0, Math.PI * 2);
+      c.arc(dot.x, dot.y, dot.hovered ? DOT_RADIUS * DOT_HOVER_GROWTH : DOT_RADIUS, 0, Math.PI * 2);
       c.fillStyle = dot.mark ? (dot.mark === 'correct' ? palette.correct : palette.wrong) : dot.hovered ? palette.muted : palette.land;
       c.fill();
       c.stroke();
