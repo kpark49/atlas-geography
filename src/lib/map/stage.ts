@@ -36,8 +36,6 @@ const DRAG_THRESHOLD = 5;
 
 const isPlayable = (index: number) => COUNTRIES[index]?.playable ?? false;
 const isSmall = (map: MapData, index: number) => Boolean(map.countries[index]?.snap);
-/** On the flat map, a dot is dropped once its country is zoomed to at least this width (px). */
-const DOT_HIDE_WIDTH = 28;
 
 export class MapStage {
   private readonly elements: StageElements;
@@ -304,7 +302,6 @@ export class MapStage {
         const p = this.globe?.project(lon, lat);
         if (p?.visible) points.push({ index, x: p.x, y: p.y });
       } else {
-        if ((country.bbox[2] - country.bbox[0]) * this.flat.scale >= DOT_HIDE_WIDTH) continue;
         const [x, y] = this.flat.toScreen(mapX, mapY);
         points.push({ index, x, y });
       }
