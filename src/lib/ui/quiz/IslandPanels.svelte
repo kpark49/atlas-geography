@@ -134,7 +134,7 @@
   }
   canvas {
     display: none;
-    cursor: crosshair;
+    cursor: var(--map-cursor);
     touch-action: none;
     pointer-events: auto;
   }

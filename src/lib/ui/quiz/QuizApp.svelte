@@ -346,7 +346,7 @@
     position: absolute;
     inset: 0;
     z-index: 1;
-    cursor: crosshair;
+    cursor: var(--map-cursor);
     touch-action: none;
   }
   .input:global(.dragging) {

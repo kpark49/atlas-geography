@@ -1,5 +1,7 @@
 /* Design tokens from the prototypes. Canvas colors live in src/lib/map/palette.ts. */
 :root {
+  /* Thin crosshair with an open centre, so the spot under it stays visible. Hotspot at its centre. */
+  --map-cursor: url('./assets/crosshair-light.svg') 11 11, crosshair;
   --bg: #fafafa;
   --surface: #fff;
   --ink: #0f172a;
@@ -17,6 +19,7 @@
 }
 
 :root.dark {
+  --map-cursor: url('./assets/crosshair-dark.svg') 11 11, crosshair;
   --bg: #1a2233;
   --surface: #222c41;
   --ink: #eef1f7;
