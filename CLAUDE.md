@@ -1,68 +1,65 @@
 # Atlas
 
-A free, fast, static geography website that teaches the world map as quickly
-and efficiently as possible.
+A free, fast geography website that teaches the world map as quickly and
+efficiently as possible. Tagline: "Learn the map. Master the map."
 
-Full spec: `docs/spec.md`. Read the relevant section before building a feature.
+- **Quiz** (`/world-map-quiz`): a highly customizable map quiz, flat map and globe.
+- **Learn** (`/learn`): one guided, adaptive mode for beginners.
+- **Later:** border-connection game, capitals, flags and more.
 
-## Modes
-- **Quiz:** highly customizable map quiz (flat map and globe).
-- **Learn:** one guided, adaptive mode for beginners (first section: South America).
-- **Later:** border-connection game, capitals, flags and others.
+## The references
+The two prototypes are the guide for how Atlas should look, feel and behave:
 
-## Stack
-- **Decided:** SvelteKit 3 + TypeScript with `@sveltejs/adapter-static`, built with
-  Vite, hosted on Cloudflare Pages. Every route is prerendered to static HTML in `build/`.
-- Routes: `/` (home), `/world-map-quiz`, `/learn` (keyword URLs for SEO; see spec §13).
-- SvelteKit 3 notes: config lives in `vite.config.ts` (no `svelte.config.js`).
-  Import shared code with subpath imports (`#lib/...`, `#data/...`, defined in
-  `package.json` "imports"); `$lib` no longer exists.
-- Tests: Vitest (`npm test`), files named `*.test.ts`. Type check: `npm run check`.
-- Map data from `world-atlas`, prepared at build time by `scripts/build-map-data.ts`.
+- `docs/prototype-quiz.html`: the quiz (canvas map, Three.js globe, island
+  panels, ripples, audio, light and dark themes).
+- `docs/prototype-learn.html`: learning mode for South America (diagnostic,
+  lessons, spaced review, final check).
 
-## Hard rules
-- No backend or accounts for now, but keep both possible later.
-- All saving goes through one async storage module (load, save, export, import).
-  It uses localStorage with versioned schemas.
-- No third-party requests at runtime. Self-host libraries, fonts and map data.
-- Load the globe (Three.js) only when the player asks for it.
-- Keep code simple and readable: descriptive names, small modules, no globals.
-- Map code contains no game logic. The learning engine is pure and unit-tested.
-- Country ids are ISO alpha-3.
+They are rough single-file sketches, not code to port line by line. Match their
+behavior and spirit, then build it properly: readable code, sensible structure,
+and improvements wherever they help. Don't edit them. Don't carry over their
+known bugs:
+- Restarting during the pause after an answer skips a question.
+- Vatican is practically impossible to click.
+- Continents are guessed from coordinates (Palau ends up in Asia).
+- Hints reveal accented letters.
 
-## Prototypes
-`docs/prototype-quiz.html` and `docs/prototype-learn.html` show how things behave.
-- Never edit them.
-- Port one stage at a time and compare against them.
-- If the spec and a prototype disagree, ask before choosing.
-- Don't copy their bugs. Known ones:
-  - Restarting during the pause after an answer skips a question.
-  - Vatican is practically impossible to click.
-  - Continents are guessed (Palau ends up in Asia).
-  - Hints reveal accented letters.
+`docs/spec.md` holds earlier planning notes. It's useful background, not a rulebook.
 
-## Design
-Minimalist, paper-white cartography with a matching dark theme.
-Source Serif 4 (titles), Inter (text), JetBrains Mono (UI). Sky-blue accent,
-square buttons. Color is never the only signal for right or wrong.
+## Fixed constraints
+These come from how the site is hosted and where it's headed:
+- Static site on Cloudflare Pages: free and fast. No backend or accounts yet.
+- Keep a backend possible later: route all saving through one place, so
+  localStorage can be swapped for an API without touching the rest of the app.
+- No third-party requests at runtime. Bundle or self-host libraries, fonts and
+  map data.
 
-## Build order
-1. Setup and country data
-2. Shared map view
-3. Quiz mode
-4. Settings and storage
-5. Learning mode
-6. Globe
-7. Audio, theme, responsive polish
-8. SEO and deploy
+Everything else (architecture, folder layout, libraries, rendering approach,
+data formats, design details) is Claude's call. Choose what makes the site
+fast, maintainable and good to use, and explain notable choices briefly.
+Check with the owner before changes to product direction, such as dropping a
+prototype feature or changing which places count as countries.
 
-## Ask before assuming
-- One canvas map for both modes, or SVG for Learn
-- Default sound on or off
-- Difficulty levels and hint behavior
-- Section list and pass marks
+## Design direction
+Minimalist, paper-white cartography with a matching dark theme, as in the
+prototypes: serif titles, small mono UI labels, a sky-blue accent, square
+buttons. Right and wrong are never shown by color alone.
+
+## Project facts
+- SvelteKit 3 + TypeScript with `@sveltejs/adapter-static`; every route is
+  prerendered to `build/`.
+- SvelteKit 3 differs from older docs: config lives in `vite.config.ts` (there
+  is no `svelte.config.js`), and `$lib` is gone. Use the subpath imports in
+  `package.json` (`#lib/...`, `#data/...`).
+- Commands: `npm run dev`, `npm run build`, `npm run check` (types),
+  `npm test` (Vitest, `*.test.ts`).
+- Deploys: Cloudflare Pages project `atlas-geography`, live at
+  `https://atlas-geography-4t7.pages.dev`. Every push to `main` deploys;
+  other branches get preview URLs. The build runs `npm run build` with
+  `NODE_VERSION=24`, because SvelteKit 3 needs Node 22.17 or newer. There is
+  no Cloudflare Worker for this repo: don't create one.
 
 ## Working style
-- Make small changes, one feature at a time.
-- Run the build, type check and tests before calling something done.
-- Say when something was only read, not run.
+- Before calling something done, run the build, type check and tests, and
+  check the result in a browser when it's visual.
+- Say plainly what was verified and what was only read.
