@@ -29,8 +29,13 @@
   import IslandPanels from './IslandPanels.svelte';
   import OptionsCard from './OptionsCard.svelte';
 
-  /** Pause after an answer before the next question (ms). */
-  const FEEDBACK_DELAY = 1700;
+  /** Pause after an answer before the next question (ms): short, so fast players keep their rhythm. */
+  const FEEDBACK_DELAY = 100;
+  /** Clicks this soon (ms) after a new question appears are ignored, so a double-click can't answer it by accident. */
+  const CLICK_GUARD = 200;
+  /** When the current question appeared, and when the mouse button or finger last went down (performance.now()). */
+  let questionShownAt = 0;
+  let lastPressAt = 0;
   /** Delay before the "here it was" ripple after a wrong answer (ms). */
   const TARGET_RIPPLE_DELAY = 350;
   const ANSWER_RIPPLE_LIFE = 2600;
@@ -98,18 +103,22 @@
     round = startRound(buildPool(quizCountries, settings.region, settings.level), stats.bestStreak);
     stage?.setMarks(round.marks);
     stage?.clearRipples();
+    questionShownAt = performance.now();
   }
 
   function advance(): void {
     feedbackTimer = null;
     if (!round) return;
     round = nextQuestion(round);
+    questionShownAt = performance.now();
     if (isComplete(round)) saveStats({ ...stats, roundsCompleted: stats.roundsCompleted + 1 });
   }
 
   function handlePick(index: number | null, anchor: RippleAnchor): void {
     if (!round || !stage || isComplete(round) || round.locked) return;
     const now = performance.now();
+    // A click that began before this question appeared, or lands right after it, was meant for the last one.
+    if (lastPressAt < questionShownAt || now - questionShownAt < CLICK_GUARD) return;
     const clicked = index === null ? null : quizCountries[index];
     const outcome = answer(round, clicked);
     if (outcome.result.kind === 'ignored') {
@@ -238,9 +247,12 @@
 
     const onResize = () => stage?.resize();
     window.addEventListener('resize', onResize);
+    const onPress = () => (lastPressAt = performance.now());
+    window.addEventListener('pointerdown', onPress, { capture: true });
     return () => {
       cancelled = true;
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('pointerdown', onPress, { capture: true });
       clearFeedbackTimer();
       stage?.destroy();
     };
