@@ -20,6 +20,8 @@ export interface CountryGeometry {
   snap?: [number, number, number, number][];
   /** The tiniest countries get a clickable dot here: [mapX, mapY, lon, lat]. */
   dot?: [number, number, number, number];
+  /** True for the close-up panels' island countries: on the globe, which has no panels, they get a dot at `lonLat`. */
+  globeDot?: boolean;
 }
 
 interface LevelData {

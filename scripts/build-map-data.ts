@@ -442,6 +442,8 @@ function main() {
       const [dx, dy] = projection(at)!;
       meta.dot = [round(dx), round(dy), round(at[0], 3), round(at[1], 3)];
     }
+    // The globe has no close-up panels, so the panels' island countries get a dot there instead.
+    if (PANELS.some((panel) => panel.names.includes(name))) meta.globeDot = true;
     return meta;
   });
 

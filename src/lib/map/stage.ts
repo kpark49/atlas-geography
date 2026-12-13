@@ -65,8 +65,9 @@ export class MapStage {
   private press: { travel: number; lastX: number; lastY: number } | null = null;
   private readonly cleanups: (() => void)[] = [];
   private destroyed = false;
-  /** Countries drawn with a clickable dot. */
+  /** Countries drawn with a clickable dot on the flat map, and on the globe (which adds the panels' islands). */
   private readonly dotIndexes: number[];
+  private readonly globeDotIndexes: number[];
 
   constructor(elements: StageElements, map: MapData, palette: MapPalette, callbacks: StageCallbacks) {
     this.elements = elements;
@@ -75,6 +76,7 @@ export class MapStage {
     this.callbacks = callbacks;
     this.flat = new FlatMapView(elements.mapCanvas, map);
     this.dotIndexes = map.countries.flatMap((country, index) => (country.dot ? [index] : []));
+    this.globeDotIndexes = map.countries.flatMap((country, index) => (country.dot || country.globeDot ? [index] : []));
     this.effects = new EffectsLayer(elements.effectsCanvas);
     this.effects.font = `500 11px ${getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace'}`;
 
@@ -295,16 +297,18 @@ export class MapStage {
   /** Where each visible map dot is on screen. */
   private dotPoints(): SnapPoint[] {
     const points: SnapPoint[] = [];
-    for (const index of this.dotIndexes) {
-      const country = this.map.countries[index];
-      const [mapX, mapY, lon, lat] = country.dot!;
-      if (this.mode === 'globe') {
+    if (this.mode === 'globe') {
+      for (const index of this.globeDotIndexes) {
+        const country = this.map.countries[index];
+        const [lon, lat] = country.dot ? [country.dot[2], country.dot[3]] : country.lonLat;
         const p = this.globe?.project(lon, lat);
         if (p?.visible) points.push({ index, x: p.x, y: p.y });
-      } else {
-        const [x, y] = this.flat.toScreen(mapX, mapY);
-        points.push({ index, x, y });
       }
+      return points;
+    }
+    for (const index of this.dotIndexes) {
+      const [x, y] = this.flat.toScreen(this.map.countries[index].dot![0], this.map.countries[index].dot![1]);
+      points.push({ index, x, y });
     }
     return points;
   }
@@ -313,7 +317,7 @@ export class MapStage {
     const points: SnapPoint[] = [];
     this.map.countries.forEach((country, index) => {
       // Countries with a dot are picked by the dot alone.
-      if (country.dot) return;
+      if (country.dot || (projectGlobe && country.globeDot)) return;
       for (const [mapX, mapY, lon, lat] of country.snap ?? []) {
         if (projectGlobe) {
           const p = projectGlobe(lon, lat);
