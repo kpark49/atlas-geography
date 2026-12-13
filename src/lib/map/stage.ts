@@ -63,6 +63,9 @@ export class MapStage {
   private hoverDirty = false;
   private pointer: { x: number; y: number } | null = null;
   private press: { travel: number; lastX: number; lastY: number } | null = null;
+  /** Fingers or pens currently down, by pointer id; two of them make a pinch. */
+  private readonly touches = new Map<number, { x: number; y: number }>();
+  private pinch: { distance: number; midX: number; midY: number } | null = null;
   private readonly cleanups: (() => void)[] = [];
   private destroyed = false;
   /** Countries drawn with a clickable dot on the flat map, and on the globe (which adds the panels' islands). */
@@ -102,10 +105,28 @@ export class MapStage {
   private bindInput(): void {
     const input = this.elements.input;
     this.listen(input, 'pointerdown', (e: PointerEvent) => {
-      this.press = { travel: 0, lastX: e.clientX, lastY: e.clientY };
-      input.setPointerCapture(e.pointerId);
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try {
+        input.setPointerCapture(e.pointerId);
+      } catch {
+        // The pointer is already gone (or synthetic); the gesture still works without capture.
+      }
+      if (this.touches.size === 2) {
+        // A second finger turns the gesture into a pinch: no click, no drag.
+        this.press = null;
+        this.pinch = this.pinchState();
+        return;
+      }
+      if (this.touches.size === 1) this.press = { travel: 0, lastX: e.clientX, lastY: e.clientY };
     });
     this.listen(input, 'pointermove', (e: PointerEvent) => {
+      if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pinch) {
+        const next = this.pinchState();
+        if (next) this.pinchBy(this.pinch, next);
+        this.pinch = next;
+        return;
+      }
       if (this.press) {
         const dx = e.clientX - this.press.lastX;
         const dy = e.clientY - this.press.lastY;
@@ -122,12 +143,16 @@ export class MapStage {
       this.trackPointer(e);
     });
     this.listen(input, 'pointerup', (e: PointerEvent) => {
+      this.touches.delete(e.pointerId);
+      if (this.endPinch()) return;
       if (this.press && this.press.travel < DRAG_THRESHOLD) this.click(e.clientX, e.clientY);
       this.press = null;
       input.classList.remove('dragging');
       this.trackPointer(e);
     });
-    this.listen(input, 'pointercancel', () => {
+    this.listen(input, 'pointercancel', (e: PointerEvent) => {
+      this.touches.delete(e.pointerId);
+      if (this.endPinch()) return;
       this.press = null;
       input.classList.remove('dragging');
     });
@@ -150,6 +175,43 @@ export class MapStage {
       },
       { passive: false },
     );
+  }
+
+  /** Distance between the first two fingers and their midpoint, or null with fewer than two down. */
+  private pinchState(): { distance: number; midX: number; midY: number } | null {
+    const [a, b] = [...this.touches.values()];
+    if (!a || !b) return null;
+    return { distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), midX: (a.x + b.x) / 2, midY: (a.y + b.y) / 2 };
+  }
+
+  /** Zoom by how far the fingers spread, and pan or turn by how far their midpoint moved. */
+  private pinchBy(from: { distance: number; midX: number; midY: number }, to: { distance: number; midX: number; midY: number }): void {
+    const factor = to.distance / from.distance;
+    const dx = to.midX - from.midX;
+    const dy = to.midY - from.midY;
+    if (this.mode === 'globe') {
+      this.globe?.scaleBy(factor);
+      this.globe?.rotateBy(dx, dy);
+    } else {
+      this.flat.zoomByFactor(to.midX, to.midY, factor);
+      this.flat.panBy(dx, dy);
+    }
+    this.hoverDirty = true;
+    this.invalidate();
+  }
+
+  /** After a finger lifts mid-pinch: true if a pinch was on. A finger still down drags on, but lifting it never clicks. */
+  private endPinch(): boolean {
+    if (!this.pinch) return false;
+    if (this.touches.size >= 2) {
+      this.pinch = this.pinchState();
+      return true;
+    }
+    this.pinch = null;
+    const [rest] = [...this.touches.values()];
+    this.press = rest ? { travel: DRAG_THRESHOLD, lastX: rest.x, lastY: rest.y } : null;
+    if (!rest) this.elements.input.classList.remove('dragging');
+    return true;
   }
 
   private trackPointer(e: PointerEvent): void {

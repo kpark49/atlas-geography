@@ -171,6 +171,15 @@ export class FlatMapView {
     if (this.reducedMotion) this.applyZoom(this.targetZoom);
   }
 
+  /** Zoom by `factor` around a screen point at once, with no easing (a two-finger pinch follows the fingers). */
+  zoomByFactor(screenX: number, screenY: number, factor: number): void {
+    this.moved = true;
+    const [mapX, mapY] = this.toMap(screenX, screenY);
+    this.anchor = { screenX, screenY, mapX, mapY };
+    this.targetZoom = clamp(this.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+    this.applyZoom(this.targetZoom);
+  }
+
   panBy(dx: number, dy: number): void {
     this.moved = true;
     this.targetZoom = this.zoom;

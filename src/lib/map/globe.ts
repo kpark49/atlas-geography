@@ -233,6 +233,13 @@ export class GlobeView {
     this.distance = clamp(this.distance * Math.exp(deltaY * GLOBE_ZOOM_SENSITIVITY), MIN_DISTANCE, MAX_DISTANCE);
   }
 
+  /** Grow the globe's on-screen size by `factor` (a two-finger pinch). */
+  scaleBy(factor: number): void {
+    const radius = this.screenRadius() * factor;
+    const distance = 1 / Math.sin(Math.atan((radius * Math.tan(HALF_FOV)) / (this.height / 2)));
+    this.distance = clamp(distance, MIN_DISTANCE, MAX_DISTANCE);
+  }
+
   private updateOrientation(): void {
     this.tilt.rotation.x = this.latitude * DEG;
     this.sphere.rotation.y = -Math.PI / 2 - this.longitude * DEG;
