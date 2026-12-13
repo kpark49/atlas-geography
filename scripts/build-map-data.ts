@@ -554,6 +554,41 @@ function main() {
     graticule: encodeGlobe(geoGraticule10(), 1),
   });
   write('panels.json', panels);
+  write('home-map.json', buildHomeMap(topology, original, facts.map((f) => f.id), names));
+}
+
+/** Width and height of the small world map on the home page's Quiz card. */
+const HOME_MAP_WIDTH = 560;
+const HOME_MAP_HEIGHT = 330;
+/** Islands smaller than this (steradians) are left off the home page map, so it stays calm. */
+const HOME_MAP_MIN_AREA = 1.5e-4;
+/** Simplification for the home page map: much coarser than the quiz map, since it is small and only decorative. */
+const HOME_MAP_WEIGHT = 1e-4;
+
+/** A small, simplified world map as plain SVG paths, drawn straight into the prerendered home page. */
+function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPolygon>[], ids: string[], names: string[]) {
+  const simple = simplifier.simplify(simplifier.presimplify(topology, simplifier.sphericalTriangleArea), HOME_MAP_WEIGHT);
+  const features = (topojson.feature(simple, simple.objects.countries) as unknown as { features: Feature<Polygon | MultiPolygon>[] }).features
+    // Simplification can turn a shape inside out or erase it; fall back to the original. Shapes outside the topology (Tuvalu) are too small to show.
+    .map((feature, i) => (!feature.geometry || geoArea(feature) > 2 * Math.PI ? original[i] : feature));
+  const kept = features
+    .map((feature, i) => {
+      const parts = partsOf(feature.geometry);
+      const largest = parts.reduce((a, b) => (geoArea({ type: 'Polygon', coordinates: b }) > geoArea({ type: 'Polygon', coordinates: a }) ? b : a));
+      const coordinates = parts.filter((part) => part === largest || geoArea({ type: 'Polygon', coordinates: part }) > HOME_MAP_MIN_AREA);
+      return { id: ids[i], feature: { ...feature, geometry: { type: 'MultiPolygon', coordinates } } as Feature<MultiPolygon> };
+    })
+    .filter((_, i) => names[i] !== 'Antarctica');
+  const projection = geoNaturalEarth1()
+    .rotate([-ROTATION, 0])
+    .fitExtent([[-6, 0], [HOME_MAP_WIDTH + 6, HOME_MAP_HEIGHT]], { type: 'FeatureCollection', features: kept.map((k) => k.feature) })
+    .clipExtent([[0, 0], [HOME_MAP_WIDTH, HOME_MAP_HEIGHT]]);
+  const path = geoPath(projection).digits(1);
+  return {
+    width: HOME_MAP_WIDTH,
+    height: HOME_MAP_HEIGHT,
+    countries: kept.map((k) => ({ id: k.id, d: path(k.feature) ?? '' })).filter((c) => c.d),
+  };
 }
 
 main();

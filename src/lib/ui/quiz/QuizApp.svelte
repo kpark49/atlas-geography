@@ -294,7 +294,7 @@
     {/if}
   </header>
 
-  <div class="wordmark">Atlas</div>
+  <a class="wordmark" href="/">Atlas</a>
   <ul class="ticker" aria-label="Recent answers">
     {#each ticker as entry, i (round!.answered - i)}
       <li style:opacity={(1 - i * 0.17).toFixed(2)} style:color={entry.correct ? palette.correct : palette.wrong}>
@@ -411,7 +411,8 @@
     left: 18px;
     font: 500 34px/1.2 var(--serif);
     letter-spacing: -0.01em;
-    pointer-events: none;
+    color: inherit;
+    text-decoration: none;
   }
   .ticker {
     position: absolute;

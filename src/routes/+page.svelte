@@ -1,3 +1,11 @@
+<script lang="ts">
+  import homeMap from '#data/generated/home-map.json';
+  import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
+
+  /** How the countries on the Quiz card's map are marked, as if mid-round. */
+  const QUIZ_MARKS: Record<string, 'ok' | 'no'> = { BRA: 'ok', EGY: 'ok', IND: 'ok', AUS: 'ok', CAN: 'ok', ARG: 'no' };
+</script>
+
 <svelte:head>
   <title>Atlas – Free Geography Quiz & Learning Game</title>
   <meta
@@ -6,35 +14,198 @@
   />
 </svelte:head>
 
-<main class="home">
-  <h1>Atlas</h1>
-  <p class="tagline">Learn the map. Master the map.</p>
-  <nav>
-    <a class="btn" href="/world-map-quiz">World map quiz</a>
-    <a class="btn" href="/learn">Learn the map</a>
-  </nav>
+<header>
+  <div class="wrap">
+    <a class="logo" href="/">Atlas</a>
+    <ThemeToggle />
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>Game modes</h1>
+  <div class="grid">
+    <a class="card" href="/world-map-quiz">
+      <h2>Quiz</h2>
+      <span class="thumb">
+        <svg viewBox="0 0 {homeMap.width} {homeMap.height}" role="img" aria-label="World map with some countries filled green and one red">
+          {#each homeMap.countries as country (country.id)}
+            <path d={country.d} class={QUIZ_MARKS[country.id]} />
+          {/each}
+        </svg>
+        <span class="play"><b>Play quiz</b></span>
+      </span>
+      <p>Test yourself on any region, set up your way.</p>
+    </a>
+  </div>
 </main>
 
 <style>
-  .home {
-    max-width: 40rem;
+  /* A hairline-ruled sheet like an atlas plate: the map is the one bold element, everything else stays quiet. */
+  .wrap {
+    max-width: 1200px;
     margin: 0 auto;
-    padding: 4rem 1.5rem;
+    padding: 0 20px;
+  }
+  header .wrap {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding-top: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--divider);
+  }
+  .logo {
+    font: 500 34px/1 var(--serif);
+    letter-spacing: -0.01em;
+    color: inherit;
+    text-decoration: none;
+  }
+  main.wrap {
+    padding-top: 28px;
+    padding-bottom: 64px;
+  }
+  h1,
+  h2 {
+    font-family: var(--serif);
+    font-weight: 500;
+    margin: 0;
   }
   h1 {
-    font: 500 46px/1.1 var(--serif);
-    margin: 0 0 6px;
+    font-size: 24px;
+    line-height: 1.2;
+    margin-bottom: 24px;
   }
-  .tagline {
-    font: 400 15px var(--sans);
-    color: var(--dim);
-    margin: 0 0 24px;
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
   }
-  nav {
+  .card {
     display: flex;
-    gap: 8px;
-  }
-  .btn {
+    flex-direction: column;
+    border: 1px solid var(--ink);
+    background: var(--surface);
+    color: inherit;
     text-decoration: none;
+    transition: box-shadow 0.15s;
+  }
+  .card:hover {
+    box-shadow: 0 0 0 1px var(--ink);
+  }
+  h2 {
+    font-size: 30px;
+    line-height: 1.1;
+    padding: 16px 22px;
+    border-bottom: 1px solid var(--divider);
+  }
+  h2::after {
+    content: '\2192';
+    float: right;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition:
+      opacity 0.15s,
+      transform 0.15s;
+  }
+  .card:hover h2::after,
+  .card:focus-visible h2::after {
+    opacity: 1;
+    transform: none;
+  }
+  p {
+    margin: 0;
+    padding: 16px 22px 20px;
+    color: var(--dim);
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  /* The map picture */
+  .thumb {
+    position: relative;
+    display: block;
+    aspect-ratio: 560 / 330;
+    overflow: hidden;
+    background: var(--ocean);
+  }
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  path {
+    fill: var(--land);
+    stroke: var(--coast);
+    stroke-width: 0.6;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  path.ok {
+    fill: var(--ok-fill);
+  }
+  path.no {
+    fill: var(--no-fill);
+  }
+  .play {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(8, 12, 24, 0.42);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .play b {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font: 500 11px/1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #fff;
+    border: 1px solid #fff;
+    padding: 14px 20px;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+  .play b::after {
+    content: '\2192';
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+  .card:hover .play,
+  .card:focus-visible .play {
+    opacity: 1;
+  }
+  .play b:hover {
+    background: #fff;
+    color: #0f172a;
+  }
+
+  /* Touch screens have no hover: show the button in the corner instead. */
+  @media (hover: none) {
+    h2::after {
+      display: none;
+    }
+    .play {
+      opacity: 1;
+      background: transparent;
+      align-items: flex-end;
+      justify-content: flex-start;
+      padding: 12px;
+    }
+    .play b {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--bg);
+    }
+  }
+  @media (max-width: 900px) {
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>
