@@ -3,7 +3,9 @@
  * GLOBE, so Three.js and the globe data stay out of the first page load.
  *
  * The sphere is textured from an equirectangular canvas. That space is linear
- * in longitude and latitude, so the same paths are used for picking.
+ * in longitude and latitude, so the same paths are used for picking. The
+ * texture holds only fills; borders, coastlines and the grid are real 3D
+ * lines, so they stay sharp and hairline-thin at every zoom.
  */
 import {
   BackSide,
@@ -20,6 +22,10 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { sphereSegments } from './globeLines';
 import globeUrl from '#data/generated/globe.json?url';
 import { markFill, type Mark, type MapPalette } from './palette';
 
@@ -50,6 +56,11 @@ const MAX_DISTANCE = 9;
 const GLOBE_ZOOM_SENSITIVITY = Math.log(1.3) / 160;
 const MAX_LATITUDE = 85;
 const HOVER_TEXTURE_WIDTH = 2048;
+/** Lines sit just above the hover fill (radius 1.0005), so it never tints them. */
+const LINE_RADIUS = 1.001;
+/** Line widths in CSS pixels, as on the flat map (never thinner than one device pixel). */
+const LINE_WIDTHS = { grid: 0.6, border: 0.7, coast: 0.65, hover: 0.8 } as const;
+type LineKind = keyof typeof LINE_WIDTHS;
 const DEG = Math.PI / 180;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -57,10 +68,6 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 export class GlobeView {
   private readonly data: GlobeData;
   private readonly fills: Path2D[];
-  private readonly outlines: Path2D[];
-  private readonly borders: Path2D;
-  private readonly coast: Path2D;
-  private readonly graticule: Path2D;
   private readonly hitContext: CanvasRenderingContext2D;
 
   private readonly renderer: WebGLRenderer;
@@ -86,15 +93,14 @@ export class GlobeView {
   private palette: MapPalette;
   private marks: ReadonlyMap<number, Mark> = new Map();
   private hover: number | null = null;
+  private dpr = 1;
+  private readonly lines: Record<Exclude<LineKind, 'hover'>, LineSegments2>;
+  private hoverLine: LineSegments2 | null = null;
 
   constructor(canvas: HTMLCanvasElement, data: GlobeData, palette: MapPalette) {
     this.data = data;
     this.palette = palette;
     this.fills = data.fills.map((d) => new Path2D(d));
-    this.outlines = data.outlines.map((d) => new Path2D(d));
-    this.borders = new Path2D(data.borders);
-    this.coast = new Path2D(data.coast);
-    this.graticule = new Path2D(data.graticule);
     const hitContext = document.createElement('canvas').getContext('2d');
     if (!hitContext) throw new Error('Canvas is not supported');
     this.hitContext = hitContext;
@@ -115,16 +121,48 @@ export class GlobeView {
     this.hoverTexture = new CanvasTexture(this.hoverCanvas);
     this.hoverTexture.colorSpace = SRGBColorSpace;
     this.hoverMesh = new Mesh(
-      new SphereGeometry(1.001, 96, 64),
+      new SphereGeometry(1.0005, 96, 64),
       new MeshBasicMaterial({ map: this.hoverTexture, transparent: true, depthWrite: false }),
     );
     this.hoverMesh.visible = false;
     this.sphere.add(this.hoverMesh);
 
+    this.lines = {
+      grid: this.makeLine(data.graticule, 'grid'),
+      border: this.makeLine(data.borders, 'border'),
+      coast: this.makeLine(data.coast, 'coast'),
+    };
+    this.sphere.add(this.lines.grid, this.lines.border, this.lines.coast);
+
     this.rim = new Mesh(new SphereGeometry(1.006, 96, 64), new MeshBasicMaterial({ color: palette.edge, side: BackSide }));
     this.tilt.add(this.sphere, this.rim);
     this.scene.add(this.tilt);
     this.paintBase();
+  }
+
+  /* ---------- lines ---------- */
+
+  private makeLine(path: string, kind: LineKind): LineSegments2 {
+    const geometry = new LineSegmentsGeometry();
+    geometry.setPositions(sphereSegments(path, this.data.width, this.data.height, LINE_RADIUS));
+    const line = new LineSegments2(geometry, new LineMaterial({ color: this.lineColor(kind), worldUnits: false }));
+    this.sizeLine(line, kind);
+    return line;
+  }
+
+  private lineColor(kind: LineKind): string {
+    const p = this.palette;
+    return kind === 'grid' ? p.grid : kind === 'border' ? p.border : p.coast;
+  }
+
+  private sizeLine(line: LineSegments2, kind: LineKind): void {
+    line.material.linewidth = Math.max(LINE_WIDTHS[kind], 1 / this.dpr);
+    line.material.resolution.set(this.width, this.height);
+  }
+
+  private disposeLine(line: LineSegments2): void {
+    line.geometry.dispose();
+    line.material.dispose();
   }
 
   /* ---------- texture ---------- */
@@ -138,18 +176,11 @@ export class GlobeView {
     c.lineCap = 'round';
     c.fillStyle = p.ocean;
     c.fillRect(0, 0, this.data.width, this.data.height);
-    c.strokeStyle = p.grid;
-    c.lineWidth = 1.2 / scale;
-    c.stroke(this.graticule);
     c.fillStyle = p.land;
     for (const path of this.fills) c.fill(path, 'evenodd');
-    c.strokeStyle = p.border;
-    c.lineWidth = 0.6;
-    c.stroke(this.borders);
-    c.strokeStyle = p.coast;
-    c.lineWidth = 0.7;
-    c.stroke(this.coast);
     this.rim.material.color.set(p.edge);
+    for (const kind of ['grid', 'border', 'coast'] as const) this.lines[kind].material.color.set(this.lineColor(kind));
+    this.hoverLine?.material.color.set(this.lineColor('hover'));
     this.paintMarks();
   }
 
@@ -192,12 +223,19 @@ export class GlobeView {
       c.setTransform(scale, 0, 0, scale, 0, 0);
       c.fillStyle = this.palette.hover;
       c.fill(this.fills[this.hover], 'evenodd');
-      c.strokeStyle = this.palette.coast;
-      c.lineWidth = 0.8 / scale;
-      c.stroke(this.outlines[this.hover]);
     }
     this.hoverTexture.needsUpdate = true;
     this.hoverMesh.visible = this.hover !== null;
+    // The hovered country's outline, as a sharp line like the borders.
+    if (this.hoverLine) {
+      this.sphere.remove(this.hoverLine);
+      this.disposeLine(this.hoverLine);
+      this.hoverLine = null;
+    }
+    if (this.hover !== null) {
+      this.hoverLine = this.makeLine(this.data.outlines[this.hover], 'hover');
+      this.sphere.add(this.hoverLine);
+    }
   }
 
   /* ---------- camera ---------- */
@@ -205,6 +243,9 @@ export class GlobeView {
   resize(width: number, height: number, dpr: number): void {
     this.width = width;
     this.height = height;
+    this.dpr = dpr;
+    for (const kind of ['grid', 'border', 'coast'] as const) this.sizeLine(this.lines[kind], kind);
+    if (this.hoverLine) this.sizeLine(this.hoverLine, 'hover');
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
@@ -322,6 +363,7 @@ export class GlobeView {
     this.hoverMesh.material.dispose();
     this.rim.geometry.dispose();
     this.rim.material.dispose();
+    for (const line of [...Object.values(this.lines), this.hoverLine]) if (line) this.disposeLine(line);
     this.renderer.dispose();
   }
 }
