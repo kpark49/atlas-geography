@@ -36,6 +36,9 @@
   import IslandPanels from './IslandPanels.svelte';
   import OptionsCard from './OptionsCard.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
+  import ResultsDialog, { type RoundResults } from './ResultsDialog.svelte';
+  import { CONTINENTS } from '#lib/games/regions.ts';
+  import { LEVEL_SIZE } from '#lib/games/fame.ts';
 
   /** Pause after an answer before the next question (ms): short, so fast players keep their rhythm. */
   const FEEDBACK_DELAY = 100;
@@ -51,6 +54,8 @@
   const TICKER_LINES = 6;
   /** With "Fade", how long an answered country keeps its color (ms). */
   const FADE_AFTER = 2500;
+  /** A short pause after the last answer, so its feedback shows before the results window opens. */
+  const RESULTS_DELAY = 700;
   /** How long the text box flashes red after a wrong typed answer (ms). */
   const FLASH_MS = 450;
   /** Settings that apply at once; changing any other one restarts the round. */
@@ -64,6 +69,11 @@
   let status = $state<'loading' | 'ready' | 'error'>('loading');
   let errorMessage = $state('');
   let settingsDialog: SettingsDialog;
+  let resultsDialog: ResultsDialog;
+  /** The last finished round's report. */
+  let results = $state<RoundResults | null>(null);
+  /** True for a round of only the countries missed last time (its time isn't a best time). */
+  let retrying = $state(false);
   /** When the settings window opened, so the timers can skip the time it was open. */
   let pausedAt: number | null = null;
   let panelsOpen = $state<boolean[]>([true, true]);
@@ -95,6 +105,7 @@
   let stage: MapStage | null = null;
   let quizCountries: QuizCountry[] = [];
   let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
+  let resultsTimer: ReturnType<typeof setTimeout> | null = null;
   let flashTimer: ReturnType<typeof setTimeout> | null = null;
   let fadeTimers: ReturnType<typeof setTimeout>[] = [];
   let clock: ReturnType<typeof setInterval> | null = null;
@@ -149,6 +160,8 @@
   function clearTimers(): void {
     if (feedbackTimer) clearTimeout(feedbackTimer);
     feedbackTimer = null;
+    if (resultsTimer) clearTimeout(resultsTimer);
+    resultsTimer = null;
     for (const timer of fadeTimers) clearTimeout(timer);
     fadeTimers = [];
   }
@@ -157,7 +170,10 @@
     return { attempts: settings.attempts, reask: settings.afterMiss === 'reask', nameOf };
   }
 
-  function restart(): void {
+  /** Start a new round; `only` limits it to those countries (Retry missed). */
+  function restart(only: readonly QuizCountry[] | null = null): void {
+    retrying = only !== null;
+    resultsDialog?.close();
     // Cancels a pending "next question", so restarting mid-pause never skips one.
     clearTimers();
     // A restart from the settings window starts its timers fresh when the window closes.
@@ -173,7 +189,8 @@
       stage?.setBeacon(null);
       return;
     }
-    round = startRound(buildPool(quizCountries, settings.regions, settings.level), stats.bestStreak, rules());
+    const pool = only ?? buildPool(quizCountries, settings.regions, settings.level);
+    round = startRound(pool, stats.bestStreak, rules());
     roundStartedAt = performance.now();
     beginQuestion();
   }
@@ -205,16 +222,51 @@
   function finishRound(): void {
     if (!round) return;
     const next: QuizStats = { ...stats, roundsCompleted: stats.roundsCompleted + 1 };
+    const key = bestTimeKey(settings);
     if (settings.timer === 'round' && round.answered > 0) {
       roundTime = performance.now() - roundStartedAt;
-      const key = bestTimeKey(settings);
       const previous = stats.bestTimes[key];
-      if (previous === undefined || roundTime < previous) {
+      // A retry of the missed countries is a different, shorter round: it never sets a best time.
+      if (!retrying && (previous === undefined || roundTime < previous)) {
         newBestTime = previous !== undefined;
         next.bestTimes = { ...stats.bestTimes, [key]: roundTime };
       }
     }
     saveStats(next);
+    results = {
+      correct: round.correct,
+      answered: round.answered,
+      longest: round.longest,
+      firstTry: round.firstTry,
+      attempts: round.rules.attempts,
+      missed: round.missed.map(nameOf),
+      reviewAsked: round.reviewAsked,
+      reviewCorrect: round.reviewCorrect,
+      time: roundTime,
+      bestTime: retrying ? null : (next.bestTimes[key] ?? null),
+      newBestTime,
+      setLabel: retrying ? `Retry of ${round.answered} missed` : countryListLabel(),
+      modeLabel: typing ? 'Type the name' : 'Click the country',
+    };
+    resultsTimer = setTimeout(() => {
+      resultsTimer = null;
+      resultsDialog.open();
+    }, RESULTS_DELAY);
+  }
+
+  /** The country list in words, e.g. "All 197 countries", "Top 50", "Africa and Asia". */
+  function countryListLabel(): string {
+    if (settings.level !== 'All') return `Top ${LEVEL_SIZE[settings.level]} countries`;
+    const { regions } = settings;
+    if (regions.length === CONTINENTS.length && CONTINENTS.every((c) => regions.includes(c))) return 'All 197 countries';
+    if (regions.length <= 3) return regions.join(', ').replace(/, ([^,]*)$/, ' and $1');
+    return `${regions.length} regions`;
+  }
+
+  /** A new round of only the countries missed in the last one. */
+  function retryMissed(): void {
+    if (!round || round.missed.length === 0) return;
+    restart(round.missed);
   }
 
   /** Where a country is for ripples: its island-panel dot when the panel shows it, else its place on the map. */
@@ -522,7 +574,7 @@
         {#if roundTime !== null}
           <small>Time {formatTime(roundTime)} · Best {formatTime(bestTime ?? roundTime)}{newBestTime ? ' · New best' : ''}</small>
         {/if}
-        <small>Restart to play again</small>
+        <button class="results-link" onclick={() => resultsDialog.open()}>See results</button>
       {:else if round.target}
         <small>
           {#if round.question?.review}<span class="tag">Review</span>{/if}
@@ -578,7 +630,15 @@
     streak={round?.streak ?? 0}
     best={Math.max(stats.bestStreak, round?.best ?? 0)}
     onSettings={openSettings}
-    onRestart={restart}
+    onRestart={() => restart()}
+  />
+  <ResultsDialog
+    bind:this={resultsDialog}
+    {results}
+    origin={card}
+    onReplay={() => restart()}
+    onRetryMissed={retryMissed}
+    onSettings={openSettings}
   />
   <SettingsDialog
     bind:this={settingsDialog}
@@ -724,6 +784,20 @@
     75% {
       transform: translateX(4px);
     }
+  }
+  .results-link {
+    margin-top: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    pointer-events: auto;
+    cursor: pointer;
+    font: 400 11px var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--sky);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .clock {
     margin-top: 6px;

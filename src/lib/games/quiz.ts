@@ -53,6 +53,12 @@ export interface RoundState {
   answered: number;
   streak: number;
   best: number;
+  /** The longest streak in this round alone. */
+  longest: number;
+  /** Scored questions answered right on the first try. */
+  firstTry: number;
+  /** Scored questions missed, in the order they were asked. */
+  missed: QuizCountry[];
   /** Review questions asked, and how many were right. */
   reviewAsked: number;
   reviewCorrect: number;
@@ -117,6 +123,9 @@ export function startRound(
     answered: 0,
     streak: 0,
     best,
+    longest: 0,
+    firstTry: 0,
+    missed: [],
     reviewAsked: 0,
     reviewCorrect: 0,
     wrongTries: 0,
@@ -180,7 +189,19 @@ export function answer(round: RoundState, guess: Guess | null): { round: RoundSt
     // Only a first-try answer grows the streak; a wrong try has already reset it.
     const streak = firstTry ? round.streak + 1 : round.streak;
     const best = Math.max(round.best, streak);
-    const next = { ...round, marks, log, correct: round.correct + 1, answered: round.answered + 1, streak, best, locked: true };
+    const longest = Math.max(round.longest, streak);
+    const next = {
+      ...round,
+      marks,
+      log,
+      correct: round.correct + 1,
+      answered: round.answered + 1,
+      streak,
+      best,
+      longest,
+      firstTry: round.firstTry + (firstTry ? 1 : 0),
+      locked: true,
+    };
     return { round: next, result: { kind: 'correct', target, review: false, firstTry } };
   }
 
@@ -214,6 +235,6 @@ function miss(round: RoundState, guess: Guess): { round: RoundState; result: Ans
     queue = [{ country: target, review: true }, ...queue];
     size += 1;
   }
-  const next = { ...round, marks, log, queue, size, answered: round.answered + 1, locked: true };
+  const next = { ...round, marks, log, queue, size, answered: round.answered + 1, missed: [...round.missed, target], locked: true };
   return { round: next, result: { kind: 'miss', target, guess, review: false } };
 }

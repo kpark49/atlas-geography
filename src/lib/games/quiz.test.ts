@@ -227,3 +227,29 @@ describe('picking regions', () => {
     expect(normalizeRegions(['S. America', 'Nonsense' as never])).toEqual(['S. America']);
   });
 });
+
+describe('round results', () => {
+  it('records the longest streak, first-try answers and missed countries', () => {
+    const portugal = country(2, 'Portugal', 'PRT');
+    let round = startRound([france, spain, portugal], 0, rules({ attempts: 2 }), () => 0);
+    const order: QuizCountry[] = [];
+    // Right first time, then wrong twice (a miss), then right on the second try.
+    order.push(round.target!);
+    round = nextQuestion(answer(round, pick(round.target!)).round);
+    order.push(round.target!);
+    const wrong = order[0];
+    round = answer(round, pick(wrong)).round;
+    round = nextQuestion(answer(round, pick(wrong)).round);
+    order.push(round.target!);
+    round = answer(round, pick(order[1])).round;
+    round = nextQuestion(answer(round, pick(round.target!)).round);
+    expect(isComplete(round)).toBe(true);
+    expect({ correct: round.correct, answered: round.answered, longest: round.longest, firstTry: round.firstTry }).toEqual({
+      correct: 2,
+      answered: 3,
+      longest: 1,
+      firstTry: 1,
+    });
+    expect(round.missed).toEqual([order[1]]);
+  });
+});
