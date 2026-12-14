@@ -23,6 +23,9 @@ export interface LogEntry {
   correct: boolean;
 }
 
+/** How a scored question went: right first time, right after a wrong try, or missed. */
+export type Outcome = 'first' | 'retry' | 'miss';
+
 export interface Question {
   country: QuizCountry;
   /** A missed country asked again at the end of the round: practice, not scored. */
@@ -59,8 +62,8 @@ export interface RoundState {
   firstTry: number;
   /** Scored questions missed, in the order they were asked. */
   missed: QuizCountry[];
-  /** Each scored question's outcome, in the order asked: true if found. */
-  outcomes: boolean[];
+  /** Each scored question's outcome, in the order asked. */
+  outcomes: Outcome[];
   /** Review questions asked, and how many were right. */
   reviewAsked: number;
   reviewCorrect: number;
@@ -203,7 +206,7 @@ export function answer(round: RoundState, guess: Guess | null): { round: RoundSt
       best,
       longest,
       firstTry: round.firstTry + (firstTry ? 1 : 0),
-      outcomes: [...round.outcomes, true],
+      outcomes: [...round.outcomes, firstTry ? 'first' : 'retry'] as Outcome[],
       locked: true,
     };
     return { round: next, result: { kind: 'correct', target, review: false, firstTry } };
@@ -239,6 +242,6 @@ function miss(round: RoundState, guess: Guess): { round: RoundState; result: Ans
     queue = [{ country: target, review: true }, ...queue];
     size += 1;
   }
-  const next = { ...round, marks, log, queue, size, answered: round.answered + 1, missed: [...round.missed, target], outcomes: [...round.outcomes, false], locked: true };
+  const next = { ...round, marks, log, queue, size, answered: round.answered + 1, missed: [...round.missed, target], outcomes: [...round.outcomes, 'miss'] as Outcome[], locked: true };
   return { round: next, result: { kind: 'miss', target, guess, review: false } };
 }

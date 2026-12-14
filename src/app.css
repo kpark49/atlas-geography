@@ -12,6 +12,8 @@
   --halo: #fff;
   --correct: #15803d;
   --wrong: #dc2626;
+  /* Right, but only after a wrong try. */
+  --retry: #ca8a04;
   /* Small decorative maps drawn as SVG (home page) */
   --ocean: #f4f5f6;
   --land: #fff;
@@ -36,6 +38,7 @@
   --halo: #1a2233;
   --correct: #4ade80;
   --wrong: #f87171;
+  --retry: #facc15;
   --ocean: #1e283c;
   --land: #313d55;
   --coast: #adb9ce;

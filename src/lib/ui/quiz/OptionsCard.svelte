@@ -1,6 +1,12 @@
 <script lang="ts">
-  /** The quiz sidebar: settings button, score, streak and best, and Restart. */
+  /**
+   * The quiz sidebar: settings button, score, streak and best, and Restart.
+   * `children` (the round's results) sits between the header and the score row.
+   */
+  import type { Snippet } from 'svelte';
+
   interface Props {
+    children?: Snippet;
     score: string;
     streak: number;
     best: number;
@@ -9,7 +15,7 @@
     onRestart: () => void;
   }
 
-  let { score, streak, best, element = $bindable(), onSettings, onRestart }: Props = $props();
+  let { children, score, streak, best, element = $bindable(), onSettings, onRestart }: Props = $props();
 </script>
 
 <section class="card" bind:this={element} aria-label="Quiz">
@@ -29,6 +35,7 @@
       <span>Settings</span>
     </button>
   </header>
+  {@render children?.()}
   <div class="foot">
     <dl class="stats">
       <div><dt>Score</dt><dd>{score}</dd></div>

@@ -251,6 +251,6 @@ describe('round results', () => {
       firstTry: 1,
     });
     expect(round.missed).toEqual([order[1]]);
-    expect(round.outcomes).toEqual([true, false, true]);
+    expect(round.outcomes).toEqual(['first', 'miss', 'retry']);
   });
 });

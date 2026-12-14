@@ -36,7 +36,7 @@
   import IslandPanels from './IslandPanels.svelte';
   import OptionsCard from './OptionsCard.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
-  import ResultsDialog, { type RoundResults } from './ResultsDialog.svelte';
+  import ResultsPanel, { type RoundResults } from './ResultsPanel.svelte';
   import { CONTINENTS } from '#lib/games/regions.ts';
   import { LEVEL_SIZE } from '#lib/games/fame.ts';
 
@@ -69,7 +69,7 @@
   let status = $state<'loading' | 'ready' | 'error'>('loading');
   let errorMessage = $state('');
   let settingsDialog: SettingsDialog;
-  let resultsDialog: ResultsDialog;
+  let resultsPanel: ResultsPanel;
   /** The last finished round's report. */
   let results = $state<RoundResults | null>(null);
   let resultsShown = $state(false);
@@ -174,7 +174,7 @@
   /** Start a new round; `only` limits it to those countries (Retry missed). */
   function restart(only: readonly QuizCountry[] | null = null): void {
     retrying = only !== null;
-    resultsDialog?.close();
+    resultsPanel?.close();
     // Cancels a pending "next question", so restarting mid-pause never skips one.
     clearTimers();
     // A restart from the settings window starts its timers fresh when the window closes.
@@ -238,7 +238,6 @@
       correct: round.correct,
       answered: round.answered,
       longest: round.longest,
-      firstTry: round.firstTry,
       attempts: round.rules.attempts,
       missed: round.missed.map(nameOf),
       outcomes: round.outcomes,
@@ -252,7 +251,7 @@
     };
     resultsTimer = setTimeout(() => {
       resultsTimer = null;
-      resultsDialog.open();
+      void resultsPanel.open();
     }, RESULTS_DELAY);
   }
 
@@ -542,6 +541,13 @@
   });
 </script>
 
+<svelte:window
+  onkeydown={(e) => {
+    // Escape hides the results, unless a window (such as Settings) is open over them.
+    if (e.key === 'Escape' && resultsShown && !document.querySelector('dialog[open]')) resultsPanel.close();
+  }}
+/>
+
 <div class="quiz">
   <canvas class="layer" bind:this={mapCanvas} aria-hidden="true"></canvas>
   <canvas class="layer" bind:this={globeCanvas} style="display: none" aria-hidden="true"></canvas>
@@ -570,7 +576,7 @@
       {:else if isComplete(round)}
         <!-- The scorecard has the figures; this only brings it back. -->
         {#if !resultsShown}
-          <button class="results-link" onclick={() => resultsDialog.open()}>See results</button>
+          <button class="results-link" onclick={() => resultsPanel.open()}>See results</button>
         {/if}
       {:else if round.target}
         <small>
@@ -621,6 +627,8 @@
     {/each}
   </ul>
 
+  <!-- While the results show, everything but the quiz card is dimmed; a click there hides them. -->
+  <div class="results-scrim" class:on={resultsShown} aria-hidden="true" onclick={() => resultsPanel.close()}></div>
   <OptionsCard
     bind:element={card}
     score={round ? `${round.correct}/${round.answered}` : '0/0'}
@@ -628,16 +636,14 @@
     best={Math.max(stats.bestStreak, round?.best ?? 0)}
     onSettings={openSettings}
     onRestart={() => restart()}
-  />
-  <ResultsDialog
-    bind:this={resultsDialog}
-    {results}
-    origin={card}
-    onReplay={() => restart()}
-    onRetryMissed={retryMissed}
-    onSettings={openSettings}
-    onShownChange={(shown) => (resultsShown = shown)}
-  />
+  >
+    <ResultsPanel
+      bind:this={resultsPanel}
+      {results}
+      onRetryMissed={retryMissed}
+      onShownChange={(shown) => (resultsShown = shown)}
+    />
+  </OptionsCard>
   <SettingsDialog
     bind:this={settingsDialog}
     {settings}
@@ -782,6 +788,20 @@
     75% {
       transform: translateX(4px);
     }
+  }
+  .results-scrim {
+    position: absolute;
+    inset: 0;
+    /* Over the map, panels and prompt; under the quiz card (z-index 4). */
+    z-index: 3;
+    background: rgba(8, 12, 24, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+  .results-scrim.on {
+    opacity: 1;
+    pointer-events: auto;
   }
   .results-link {
     margin-top: 8px;
