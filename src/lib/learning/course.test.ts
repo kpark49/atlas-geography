@@ -4,6 +4,8 @@ import {
   COURSE_COUNTRIES,
   REGION_BY_ID,
   chooseNext,
+  finishedAround,
+  pickRevisit,
   gradeFinal,
   isStale,
   markAnswer,
@@ -186,5 +188,30 @@ describe('teaching text', () => {
 
   it('has a cue for every country in the course', () => {
     for (const id of COURSE_COUNTRIES) expect(cueFor(id, geo).length, id).toBeGreaterThan(10);
+  });
+});
+
+describe('revisiting finished regions', () => {
+  it('draws on the finished regions of the same continent only', () => {
+    const p = emptyProgress();
+    p.regions['north-africa'] = { tested: true, done: true, offered: true };
+    p.regions['south-america'] = { tested: true, done: true, offered: true };
+    const pool = finishedAround(p, region('east-africa'));
+    expect(pool).toEqual([...region('north-africa').countries]);
+    expect(finishedAround(p, region('north-africa'))).toEqual([]);
+  });
+
+  it('asks the country due soonest, or a forgotten one first', () => {
+    const p = emptyProgress();
+    for (const [id, due] of [['EGY', 40], ['LBY', 12], ['MAR', 30]] as const) {
+      Object.assign(record(p, id, NOW), { level: 3, streak: 2, due, seen: NOW });
+    }
+    expect(pickRevisit(p, ['EGY', 'LBY', 'MAR'], NOW)).toBe('LBY');
+    record(p, 'MAR').seen = NOW - 10 * 86_400_000;
+    expect(pickRevisit(p, ['EGY', 'LBY', 'MAR'], NOW)).toBe('MAR');
+  });
+
+  it('has nothing to revisit before a region is finished', () => {
+    expect(pickRevisit(emptyProgress(), [], NOW)).toBeNull();
   });
 });

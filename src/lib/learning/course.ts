@@ -212,6 +212,32 @@ export function markAnswer(p: LearnProgress, id: string, answer: Answer, now: nu
   }
 }
 
+/* ---------- revisiting finished regions ---------- */
+
+/** While learning a region, every this many questions one comes from a finished region of the same continent. */
+export const REVISIT_EVERY = 5;
+
+/** The countries of a continent's finished regions, other than `region`: what revisits draw on. */
+export function finishedAround(p: LearnProgress, region: LearnRegion): string[] {
+  return REGIONS.filter((r) => r.continent === region.continent && r.id !== region.id && p.regions[r.id]?.done).flatMap((r) => r.countries);
+}
+
+/**
+ * The finished-region country to revisit: the longest-forgotten stale one,
+ * else the most overdue, else the one due soonest (so a revisit always has
+ * something to ask). Null when there is nothing finished to revisit.
+ */
+export function pickRevisit(p: LearnProgress, pool: readonly string[], now: number): string | null {
+  const known = pool.filter((id) => levelOf(p, id) > 0 && id !== p.last);
+  if (!known.length) return null;
+  const stale = known.filter((id) => isStale(p, id, now));
+  if (stale.length) {
+    const overdue = (id: string) => (now - record(p, id, now).seen) / staleAfter(record(p, id, now));
+    return stale.reduce((a, b) => (overdue(b) > overdue(a) ? b : a));
+  }
+  return known.reduce((a, b) => (record(p, b, now).due < record(p, a, now).due ? b : a));
+}
+
 /* ---------- checks ---------- */
 
 /** A country found in a region's first check starts as getting there. */

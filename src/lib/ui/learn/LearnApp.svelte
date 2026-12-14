@@ -3,10 +3,12 @@
    * Learn: a guided course through the world map, one region at a time.
    *
    * Two screens share the map. The hub shows the world shaded by how well each
-   * country is known, and leads into continents and regions. A lesson works
-   * through one region: a first check, then new countries met one by one and
-   * asked in harder forms as they grow stronger (see #lib/learning/course.ts),
-   * then a final check that completes the region.
+   * country is known; clicking a continent starts learning it, region by region
+   * in a set order. A lesson works through one region: a first check, then new
+   * countries met one by one and asked in harder forms as they grow stronger
+   * (see #lib/learning/course.ts), then a final check that completes the region
+   * and moves on to the next. Every few questions, one comes from a region of
+   * the continent already finished, so it isn't forgotten.
    */
   import { onMount, tick } from 'svelte';
   import { COUNTRIES, COUNTRY_BY_ID } from '#lib/countries.ts';
@@ -16,8 +18,10 @@
     COURSE_COUNTRIES,
     REGION_BY_ID,
     REGION_OF,
+    REVISIT_EVERY,
     chooseNext,
     continentCountries,
+    finishedAround,
     firstCheckHit,
     gradeFinal,
     isStale,
@@ -27,6 +31,7 @@
     markAnswer,
     meet,
     passMark,
+    pickRevisit,
     questionFor,
     record,
     regionNeighbors,
@@ -39,7 +44,7 @@
   } from '#lib/learning/course.ts';
   import { loadLearnMap, type LearnMap } from '#lib/learning/learnMap.ts';
   import { emptyProgress, learnProgressSchema, type LearnProgress } from '#lib/learning/progress.ts';
-  import { CONTINENT_NAMES, CONTINENT_ORDER, LABEL_NUDGE, REGIONS, type LearnContinent, type LearnRegion } from '#lib/learning/regions.ts';
+  import { CONTINENT_NAMES, CONTINENT_ORDER, LABEL_NUDGE, type LearnContinent, type LearnRegion } from '#lib/learning/regions.ts';
   import { bordersText, cueFor, labelOf, listOf, nameOf, pairNote } from '#lib/learning/teaching.ts';
   import type { RippleAnchor } from '#lib/map/effects.ts';
   import type { MapLabel, MapOverlay, Rect } from '#lib/map/flatMap.ts';
@@ -68,12 +73,10 @@
   let answerBox: HTMLInputElement | undefined = $state();
 
   let mode = $state<'hub' | 'lesson'>('hub');
-  /** Hub: the continent open, and the region selected within it. */
-  let continent = $state<LearnContinent | null>(null);
-  let selected = $state<string | null>(null);
   let upNext = $state<LearnRegion | null>(null);
   /** Hub: what the pointer is over, outlined, with a tip beside it. */
-  let hovered = $state<{ kind: 'region' | 'continent'; key: string } | null>(null);
+  /** Hub: the continent under the pointer, outlined, with a tip beside it. */
+  let hovered = $state<LearnContinent | null>(null);
   let pointer = $state({ x: 0, y: 0 });
 
   interface Lesson {
@@ -82,10 +85,18 @@
     name: string;
     order: string[];
     pass: number;
-    /** Learning a whole continent in order: where "Next" leads. */
-    course: LearnContinent | null;
+    /** The continent being learned: where "Next" leads. */
+    continent: LearnContinent | null;
   }
   let lesson = $state.raw<Lesson | null>(null);
+  /**
+   * The countries the current question is about, shown and clickable: the
+   * lesson's region, or a finished region being revisited.
+   */
+  let scope = $state.raw<{ ids: readonly string[]; region: LearnRegion | null }>({ ids: [], region: null });
+  const scopeLesson = () => (scope = { ids: lesson?.order ?? [], region: lesson?.region ?? null });
+  /** Questions asked since the last revisit of a finished region. */
+  let sinceRevisit = 0;
   /** The first check of a region, or its final check, while one is running. */
   let check = $state.raw<{ kind: 'first' | 'final'; queue: string[]; at: number; hits: number; missed: string[] } | null>(null);
 
@@ -161,13 +172,13 @@
     stage?.flyTo(box, padding, duration);
   }
 
-  /** The whole region in the lesson. */
-  const whole = (duration = 900) => lesson && fly(boxOf(lesson.order), 0.9, duration);
+  /** The whole region the question is about. */
+  const whole = (duration = 900) => scope.ids.length && fly(boxOf(scope.ids), 0.9, duration);
 
   /** Move in on one country, but never so far that its neighbors drop out of sight. */
   function closeUp(id: string): void {
-    if (!lesson) return;
-    const all = boxOf(lesson.order);
+    if (!scope.ids.length) return;
+    const all = boxOf(scope.ids);
     const one = learnMap.focus[indexOf(id)]!;
     const kAll = scaleFor(all, 0.9);
     const kOne = scaleFor(one, 0.34);
@@ -187,9 +198,8 @@
   /** Space between the heading and the top of the land in the opening view (px). */
   const WORLD_TOP_GAP = 28;
 
-  /** Fly to whatever the hub is showing. */
+  /** Fly to the hub's world view. */
   function flyHub(duration = 900): void {
-    if (selected || continent) return fly(hubBox(), selected ? 0.9 : 0.92, duration);
     if (narrow()) return fly(boxOf(COURSE_COUNTRIES), 0.92, duration);
     // The opening view on wide screens: centred, zoomed so the land runs from just
     // under the heading down to Antarctica's edge at the bottom of the screen.
@@ -202,9 +212,6 @@
     const box = { x0: centerX - width / 2 / k, x1: centerX + width / 2 / k, y0: landTop, y1: ata[3] };
     stage?.flyTo(box, 1, duration, { x0: 0, x1: width, y0: top, y1: window.innerHeight });
   }
-
-  const hubBox = () =>
-    selected ? boxOf(REGION_BY_ID.get(selected)!.countries) : continent ? boxOf(continentCountries(continent)) : boxOf(COURSE_COUNTRIES);
 
   /* ---------- painting the map ---------- */
 
@@ -219,13 +226,10 @@
   function paint(answers: Record<string, Mark> = {}, can: readonly string[] = []): void {
     if (!stage) return;
     const marks = new Map<number, Mark>();
-    const pool = new Set(lesson?.order ?? []);
-    // With a continent open, the rest of the world fades nearly into the ocean.
-    const faded = new Set<number>();
+    const pool = new Set(scope.ids);
     // In a lesson, land outside it is quiet grey background.
     const quiet = new Set<number>();
     for (const country of COUNTRIES) {
-      if (mode === 'hub' && continent && country.continent !== continent) faded.add(country.index);
       const id = country.id;
       if (!inCourse.has(id)) {
         if (mode === 'lesson') quiet.add(country.index);
@@ -239,10 +243,9 @@
       else if (!pool.has(id)) quiet.add(country.index);
     }
     stage.setMarks(marks);
-    stage.setFaded(faded);
     stage.setQuiet(quiet);
     // Small countries get a dot only while their own region is being learned.
-    const dotted = new Set(lesson?.order.map(indexOf) ?? []);
+    const dotted = new Set(mode === 'lesson' ? scope.ids.map(indexOf) : []);
     stage.setDotsShown((index) => dotted.has(index));
     const clickable = new Set(can.map(indexOf));
     stage.setHoverable(mode === 'hub' ? () => false : (index) => clickable.has(index));
@@ -254,24 +257,13 @@
     const ink = palette.ink;
     const list: MapOverlay[] = [];
     if (mode === 'hub') {
-      for (const path of learnMap.continents.values()) list.push({ path, color: ink, width: 1.2, alpha: continent ? 0.15 : 0.5 });
-      if (continent) {
-        list.push({ path: learnMap.regionBorders.get(continent)!, color: ink, width: 1.6, alpha: 0.85 });
-        list.push({ path: learnMap.continents.get(continent)!, color: ink, width: 1.2, alpha: 0.5 });
-      }
-      if (selected) list.push({ path: learnMap.regions.get(selected)!, color: ink, width: 2.4 });
-      else if (upNext && (!continent || upNext.continent === continent)) {
-        const path = continent ? learnMap.regions.get(upNext.id)! : learnMap.continents.get(upNext.continent)!;
-        list.push({ path, color: palette.target, width: 2.6 });
-      }
-      if (hovered) {
-        const path = hovered.kind === 'region' ? learnMap.regions.get(hovered.key) : learnMap.continents.get(hovered.key);
-        if (path) list.push({ path, color: ink, width: 2 });
-      }
+      for (const path of learnMap.continents.values()) list.push({ path, color: ink, width: 1.2, alpha: 0.5 });
+      if (upNext) list.push({ path: learnMap.continents.get(upNext.continent)!, color: palette.target, width: 2.6 });
+      if (hovered) list.push({ path: learnMap.continents.get(hovered)!, color: ink, width: 2 });
     }
-    if (mode === 'lesson' && lesson?.region) {
+    if (mode === 'lesson' && scope.region) {
       // The region's own edge, crisp against the quiet land around it.
-      list.push({ path: learnMap.regions.get(lesson.region.id)!, color: palette.coast, width: 0.8 });
+      list.push({ path: learnMap.regions.get(scope.region.id)!, color: palette.coast, width: 0.8 });
     }
     stage.setOverlays(list);
   }
@@ -304,136 +296,69 @@
 
   /* ---------- the hub ---------- */
 
-  function showHub(region: string | null = null, cont: LearnContinent | null = null): void {
+  function showHub(): void {
     wipe();
     check = null;
     lesson = null;
+    scopeLesson();
     mode = 'hub';
-    selected = region;
-    continent = region ? REGION_BY_ID.get(region)!.continent : cont;
     upNext = suggestRegion(progress, near);
     hovered = null;
     paint();
-    // A signpost above the suggested region, while the world or its continent is in view.
-    if (!selected && upNext && (!continent || upNext.continent === continent)) {
+    // A signpost above the suggested region.
+    if (upNext) {
       const box = boxOf(upNext.countries);
       const signpost: MapLabel = { x: (box.x0 + box.x1) / 2, y: box.y0, dy: -14, text: 'Up next', accent: true };
       stage?.setLabels([signpost]);
     }
-    hubText();
-    hubButtons();
+    say('Learn', 'Your map', 'Click a continent to start learning it, one region at a time.');
+    const next = upNext;
+    buttons = [
+      ...(next ? [{ label: `${isStarted(progress, next) ? 'Continue' : 'Start'} · ${next.name}`, run: () => enter(next.id), primary: true }] : []),
+      ...(slipping(progress, Date.now()).length >= 3 ? [{ label: 'Review what’s slipping', run: () => startReview() }] : []),
+    ];
     void tick().then(() => flyHub());
   }
 
-  function countsText(counts: number[]): string[] {
-    const bits: string[] = [];
-    if (counts[3]) bits.push(`<b>${counts[3]}</b> solid`);
-    if (counts[2]) bits.push(`${counts[2]} getting there`);
-    if (counts[1]) bits.push(`${counts[1]} weak`);
-    return bits;
-  }
-
-  function regionLine(region: LearnRegion): string {
-    const counts = levelCounts(progress, region.countries);
-    if (counts[1] + counts[2] + counts[3] === 0) return `${region.countries.length} countries. Not started.`;
-    const bits = countsText(counts);
-    if (counts[0]) bits.push(`${counts[0]} not started`);
-    return bits.join(' · ') + (progress.regions[region.id]?.done ? ' · Complete ✓' : '');
-  }
-
-  function continentLine(cont: LearnContinent): string {
-    const regions = REGIONS.filter((r) => r.continent === cont);
-    const done = regions.filter((r) => progress.regions[r.id]?.done).length;
-    const bits = countsText(levelCounts(progress, continentCountries(cont)));
-    return (
-      `${regions.length} ${regions.length === 1 ? 'region' : 'regions'}, ${continentCountries(cont).length} countries` +
-      (bits.length ? `. ${bits.join(' · ')}` : '. Not started.') +
-      (done === regions.length ? ' · Complete ✓' : '')
-    );
-  }
-
-  function hubText(): void {
-    if (selected) {
-      const region = REGION_BY_ID.get(selected)!;
-      say(CONTINENT_NAMES[region.continent], region.name, regionLine(region));
-    } else if (continent) {
-      const next = suggestRegion(progress, near, continent);
-      say('Continent', CONTINENT_NAMES[continent], `${continentLine(continent)}<br><small>Click a region, or learn them all in order${next ? `. Next: ${next.name}` : ''}.</small>`);
-    } else {
-      say('Learn', 'Your map', 'Click a continent to explore its regions, or continue where we suggest.');
-    }
-  }
-
-  function hubButtons(): void {
-    const start = (region: LearnRegion) => `${isStarted(progress, region) ? 'Continue' : 'Start'} · ${region.name}`;
-    if (selected) {
-      const region = REGION_BY_ID.get(selected)!;
-      buttons = [
-        { label: start(region), run: () => enter(region.id), primary: true },
-        { label: `Back to ${CONTINENT_NAMES[region.continent]}`, run: back },
-      ];
-    } else if (continent) {
-      const next = suggestRegion(progress, near, continent);
-      const cont = continent;
-      buttons = [
-        ...(next ? [{ label: `Learn all of ${CONTINENT_NAMES[cont]} in order`, run: () => enter(next.id, cont), primary: true }] : []),
-        { label: 'Back to the world map', run: back, primary: !next },
-      ];
-    } else {
-      const next = upNext;
-      buttons = [
-        ...(next ? [{ label: start(next), run: () => enter(next.id), primary: true }] : []),
-        ...(slipping(progress, Date.now()).length >= 3 ? [{ label: 'Review what’s slipping', run: startReview }] : []),
-      ];
-    }
-  }
-
-  /** One step back: region, then its continent, then the world. */
-  function back(): void {
-    if (selected) showHub(null, REGION_BY_ID.get(selected)!.continent);
-    else if (continent) showHub();
+  /** Learn a continent: its next region in order, or once it is all done, a review of it. */
+  function startContinent(cont: LearnContinent): void {
+    const next = suggestRegion(progress, near, cont);
+    if (next) enter(next.id);
+    else startReview(cont);
   }
 
   function hubClick(id: string | null): void {
-    if (!id) return back();
-    const region = REGION_OF.get(id);
-    if (!region) return;
-    const open = continent ?? (selected ? REGION_BY_ID.get(selected)!.continent : null);
-    if (open && region.continent === open) showHub(region.id);
-    else showHub(null, region.continent);
+    const region = id ? REGION_OF.get(id) : undefined;
+    if (region) startContinent(region.continent);
   }
 
   function hubHover(index: number | null): void {
     if (mode !== 'hub') return;
-    const region = index === null ? undefined : REGION_OF.get(COUNTRIES[index].id);
-    const open = continent ?? (selected ? REGION_BY_ID.get(selected)!.continent : null);
-    const next = !region ? null : open && region.continent === open ? { kind: 'region' as const, key: region.id } : { kind: 'continent' as const, key: region.continent };
-    if (next?.key === hovered?.key) return;
+    const next = index === null ? null : (REGION_OF.get(COUNTRIES[index].id)?.continent ?? null);
+    if (next === hovered) return;
     hovered = next;
     drawOverlays();
   }
 
   const tip = $derived.by(() => {
     if (!hovered) return null;
-    if (hovered.kind === 'region') {
-      const region = REGION_BY_ID.get(hovered.key)!;
-      return { name: region.name, solid: levelCounts(progress, region.countries)[3], size: region.countries.length };
-    }
-    const ids = continentCountries(hovered.key as LearnContinent);
-    return { name: CONTINENT_NAMES[hovered.key as LearnContinent], solid: levelCounts(progress, ids)[3], size: ids.length };
+    const ids = continentCountries(hovered);
+    const next = suggestRegion(progress, near, hovered);
+    return { name: CONTINENT_NAMES[hovered], solid: levelCounts(progress, ids)[3], size: ids.length, next: next?.name ?? 'Review' };
   });
 
   /* ---------- lessons ---------- */
 
-  function enter(regionId: string, course: LearnContinent | null = null): void {
+  function enter(regionId: string): void {
     const region = REGION_BY_ID.get(regionId)!;
     stopTimer();
     hovered = null;
     mode = 'lesson';
-    selected = null;
     progress.current = regionId;
     const order = teachingOrder(region, geo);
-    lesson = { region, name: region.name, order, pass: passMark(order.length), course };
+    lesson = { region, name: region.name, order, pass: passMark(order.length), continent: region.continent };
+    scopeLesson();
+    sinceRevisit = 0;
     save();
     paint();
     whole();
@@ -442,25 +367,29 @@
     else next();
   }
 
-  function startReview(): void {
+  /** Practise what's slipping, everywhere or in one finished continent. */
+  function startReview(cont: LearnContinent | null = null): void {
+    const now = Date.now();
+    const seen = (id: string) => progress.countries[id]?.seen ?? 0;
+    let pool = cont ? slipping(progress, now, continentCountries(cont)).slice(0, 12) : reviewPool(progress, now);
+    // A finished continent with nothing slipping still practises its longest-unseen countries.
+    if (!pool.length && cont) pool = continentCountries(cont).filter((id) => levelOf(progress, id) > 0).sort((a, b) => seen(a) - seen(b)).slice(0, 12);
+    if (!pool.length) return;
     stopTimer();
     hovered = null;
-    const pool = reviewPool(progress, Date.now());
     mode = 'lesson';
-    selected = null;
-    lesson = { region: null, name: 'Review', order: pool, pass: 0, course: null };
+    lesson = { region: null, name: cont ? `${CONTINENT_NAMES[cont]} review` : 'Review', order: pool, pass: 0, continent: cont };
+    scopeLesson();
     paint();
     whole();
     next();
   }
 
-  /** Back to the hub, on the continent of the region just left. */
+  /** Back to the world map. */
   function leave(): void {
-    const region = lesson?.region;
     check = null;
     save();
-    if (region) showHub(null, region.continent);
-    else showHub();
+    showHub();
   }
 
   function welcome(): void {
@@ -546,10 +475,20 @@
     check = null;
     const region = lesson!.region;
     const r = region ? regionRecord(progress, region.id) : null;
+    scopeLesson();
     if (r && !r.done && !r.offered && allSolid()) return offerFinal();
     wipe();
     const now = Date.now();
-    const id = chooseNext(progress, lesson!.order, now);
+    // Every few questions, one from a finished region of the continent, so it stays learned.
+    const finished = region ? finishedAround(progress, region) : [];
+    const revisit = sinceRevisit >= REVISIT_EVERY - 1 ? pickRevisit(progress, finished, now) : null;
+    const id = revisit ?? chooseNext(progress, lesson!.order, now);
+    if (revisit) {
+      const home = REGION_OF.get(revisit)!;
+      scope = { ids: home.countries, region: home };
+      sinceRevisit = 0;
+      paint();
+    } else if (levelOf(progress, id) > 0) sinceRevisit++;
     progress.last = id;
     const stale = isStale(progress, id, now);
     const contrast = progress.contrast?.ask === id ? progress.contrast.with : null;
@@ -560,7 +499,8 @@
     else if (kind === 'pick') pickOne(id, contrast);
     else if (kind === 'find') findIt(id);
     else typeIt(id);
-    if (stale) head = { ...head, kicker: `Revisit · ${head.kicker.split(' · ').pop()}` };
+    if (revisit) head = { ...head, kicker: `Revisit · ${REGION_OF.get(id)!.name}` };
+    else if (stale) head = { ...head, kicker: `Revisit · ${head.kicker.split(' · ').pop()}` };
     if (kind !== 'meet' && !progress.mixedNoteShown && COURSE_COUNTRIES.filter((c) => levelOf(progress, c) > 0).length >= 4) {
       progress.mixedNoteShown = true;
       save();
@@ -624,7 +564,7 @@
 
   /** Weak: pick it from three highlighted countries. */
   function pickOne(id: string, contrast: string | null): void {
-    const pool = lesson!.order;
+    const pool = scope.ids;
     const center = geo.center(id);
     const distance = (x: string) => Math.hypot(geo.center(x)[0] - center[0], geo.center(x)[1] - center[1]);
     const withContrast = contrast && pool.includes(contrast) ? contrast : null;
@@ -634,7 +574,7 @@
     while (others.length < 2 && rest.length) others.push(rest.shift()!);
     const set = [id, ...others];
     let helped = false;
-    if (lesson!.region) whole();
+    if (scope.region) whole();
     else fly(boxOf(set));
     say('Learning · pick from three', `Which one is ${nameOf(id)}?`, 'Click one of the blue countries.');
     paint(Object.fromEntries(set.map((x) => [x, 'target' as Mark])), set);
@@ -658,7 +598,7 @@
   function findIt(id: string): void {
     whole();
     let hints = 0;
-    paint({}, lesson!.order);
+    paint({}, scope.ids);
     say('Recall · find it', `Click ${nameOf(id)}`);
     onCountry = (picked, anchor) => {
       ripple(anchor, picked === id);
@@ -774,7 +714,7 @@
   function complete(score: number, missed: string[]): void {
     wipe();
     whole();
-    const { order, name, course } = lesson!;
+    const { order, name, continent: course } = lesson!;
     paint(Object.fromEntries(order.map((id) => [id, (missed.includes(id) ? 'wrong' : 'correct') as Mark])));
     label(missed);
     const nextRegion = suggestRegion(progress, near, course);
@@ -788,7 +728,7 @@
         (nextRegion ? `<br>Up next: <b>${nextRegion.name}</b>.` : course ? `<br>That is all of ${CONTINENT_NAMES[course]}.` : '<br>That is every region.'),
     );
     buttons = [
-      ...(nextRegion ? [{ label: `Next · ${nextRegion.name}`, run: () => enter(nextRegion.id, course), primary: true }] : []),
+      ...(nextRegion ? [{ label: `Next · ${nextRegion.name}`, run: () => enter(nextRegion.id), primary: true }] : []),
       { label: 'Back to the map', run: leave, primary: !nextRegion },
       { label: 'Keep practicing', run: next },
     ];
@@ -796,10 +736,9 @@
 
   /* ---------- the progress card ---------- */
 
-  const hubPool = $derived(continent ? continentCountries(continent) : COURSE_COUNTRIES);
   const cardTitle = $derived(
     mode === 'hub'
-      ? `${levelCounts(progress, hubPool)[3]} / ${hubPool.length} solid`
+      ? `${levelCounts(progress, COURSE_COUNTRIES)[3]} / ${COURSE_COUNTRIES.length} solid`
       : lesson
         ? `${lesson.order.filter((id) => levelOf(progress, id) === 3).length} / ${lesson.order.length} strong`
         : '',
@@ -917,7 +856,6 @@
     if (status !== 'ready') return;
     if (e.key === 'Escape') {
       if (mode === 'lesson') leave();
-      else back();
       return;
     }
     if (e.key !== 'Enter' || e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) return;
@@ -933,7 +871,7 @@
     class="input"
     bind:this={inputLayer}
     role="application"
-    aria-label={mode === 'hub' ? 'World map. Click a continent, then a region.' : 'Map of the region being learned.'}
+    aria-label={mode === 'hub' ? 'World map. Click a continent to start learning it.' : 'Map of the region being learned.'}
     onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })}
   ></div>
 
@@ -996,7 +934,7 @@
 
   {#if tip && mode === 'hub'}
     <div class="tip" style:left="{Math.min(pointer.x + 14, (typeof window === 'undefined' ? 1200 : window.innerWidth) - 200)}px" style:top="{pointer.y + 16}px">
-      <b>{tip.name}</b> · {tip.solid} / {tip.size} solid
+      <b>{tip.name}</b> · {tip.solid} / {tip.size} solid<br />Click to learn · {tip.next}
     </div>
   {/if}
 
@@ -1008,48 +946,24 @@
     {#if cardOpen && status === 'ready'}
       <div class="body">
         {#if mode === 'hub'}
-          {#if continent}
-            <button class="row" onclick={() => showHub()}><span class="name">← World map</span></button>
-            <div class="group">{CONTINENT_NAMES[continent]}</div>
-            {#each REGIONS.filter((r) => r.continent === continent) as region (region.id)}
-              <button
-                class="row"
-                class:selected={selected === region.id}
-                class:next={upNext?.id === region.id}
-                onclick={() => showHub(region.id)}
-                onmouseenter={() => {
-                  hovered = { kind: 'region', key: region.id };
-                  drawOverlays();
-                }}
-                onmouseleave={() => {
-                  hovered = null;
-                  drawOverlays();
-                }}
-              >
-                <span class="name">{region.name}{progress.regions[region.id]?.done ? ' ✓' : ''}</span>
-                <span class="progress">{#each bar(region.countries) as part (part.mark)}<i class={part.mark} style:width="{part.width}%"></i>{/each}</span>
-              </button>
-            {/each}
-          {:else}
-            {#each CONTINENT_ORDER as cont (cont)}
-              <button
-                class="row"
-                class:next={upNext?.continent === cont}
-                onclick={() => showHub(null, cont)}
-                onmouseenter={() => {
-                  hovered = { kind: 'continent', key: cont };
-                  drawOverlays();
-                }}
-                onmouseleave={() => {
-                  hovered = null;
-                  drawOverlays();
-                }}
-              >
-                <span class="name">{CONTINENT_NAMES[cont]}</span>
-                <span class="progress">{#each bar(continentCountries(cont)) as part (part.mark)}<i class={part.mark} style:width="{part.width}%"></i>{/each}</span>
-              </button>
-            {/each}
-          {/if}
+          {#each CONTINENT_ORDER as cont (cont)}
+            <button
+              class="row"
+              class:next={upNext?.continent === cont}
+              onclick={() => startContinent(cont)}
+              onmouseenter={() => {
+                hovered = cont;
+                drawOverlays();
+              }}
+              onmouseleave={() => {
+                hovered = null;
+                drawOverlays();
+              }}
+            >
+              <span class="name">{CONTINENT_NAMES[cont]}</span>
+              <span class="progress">{#each bar(continentCountries(cont)) as part (part.mark)}<i class={part.mark} style:width="{part.width}%"></i>{/each}</span>
+            </button>
+          {/each}
         {:else if lesson}
           {#if lessonListShown}
             <div class="line">
@@ -1324,12 +1238,6 @@
     max-height: calc(100vh - 190px);
     overflow-y: auto;
   }
-  .group {
-    margin: 9px 0 2px;
-    font: 500 10px var(--mono);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
   .row {
     display: flex;
     align-items: center;
@@ -1346,9 +1254,6 @@
   .row:hover {
     background: var(--divider);
   }
-  .row.selected {
-    color: var(--ink);
-  }
   .row .name {
     flex: 1;
     min-width: 0;
@@ -1356,9 +1261,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font: 400 12px var(--sans);
-  }
-  .row.selected .name {
-    font-weight: 500;
   }
   .row.next .name::before {
     content: '→ ';
