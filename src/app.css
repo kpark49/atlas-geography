@@ -23,6 +23,8 @@
   /* Land outside the region being shown, and the country being asked about. */
   --off: #e3e5e9;
   --pick: #a8d4ec;
+  /* Learn: getting there (between weak and solid). */
+  --fair-fill: #f2dc8e;
   --serif: 'Source Serif 4 Variable', Georgia, serif;
   --sans: Inter, system-ui, -apple-system, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
@@ -49,6 +51,7 @@
   --no-fill: #8f424c;
   --off: #252f45;
   --pick: #2f6c93;
+  --fair-fill: #8c7a33;
   color-scheme: dark;
 }
 

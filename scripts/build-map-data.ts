@@ -30,6 +30,7 @@ import {
 import { Delaunay } from 'd3-delaunay';
 import type { Feature, MultiLineString, Polygon, MultiPolygon, Position } from 'geojson';
 import { COUNTRY_FACTS, MERGES } from './country-table.ts';
+import { FOCUS_BOX, FOCUS_WHOLE, REGIONS } from '../src/lib/learning/regions.ts';
 
 const require = createRequire(import.meta.url);
 const topojson = require('topojson-client') as typeof import('topojson-client');
@@ -317,6 +318,8 @@ const round = (value: number, decimals = 2) => Math.round(value * 10 ** decimals
 /* ---------- detail levels ---------- */
 
 interface Level {
+  /** The simplified topology the level was drawn from. */
+  topology: AnyTopology;
   features: Feature<Polygon | MultiPolygon>[];
   borders: MultiLineString;
   coast: MultiLineString;
@@ -353,6 +356,7 @@ function buildLevel(
     seamed.push(kept !== rings.reduce((n, ring) => n + ring.length, 0) || outline.coordinates.length !== rings.length);
   }
   return {
+    topology: levelTopology,
     features,
     borders: seamless(topojson.mesh(levelTopology, object, (a, b) => a !== b).coordinates),
     coast: seamless(coastLines),
@@ -557,6 +561,72 @@ function main() {
   });
   write('panels.json', panels);
   write('home-map.json', buildHomeMap(topology, original, facts.map((f) => f.id), names));
+  write('learn-map.json', buildLearnMap(medium.topology, original, facts.map((f) => f.id), projection, encodeFlat));
+}
+
+/**
+ * Extra flat-map shapes for Learn: what each country's close-up frames, and
+ * one line around each region and continent (coasts plus land borders to the
+ * outside), drawn at medium detail.
+ */
+function buildLearnMap(
+  topology: AnyTopology,
+  original: Feature<Polygon | MultiPolygon>[],
+  ids: string[],
+  projection: GeoProjection,
+  encode: (object: GeoPermissibleObjects, decimals: number) => string,
+) {
+  const regionOf = new Map<string, string>();
+  const continentOf = new Map<string, string>();
+  for (const region of REGIONS) {
+    for (const id of region.countries) {
+      if (regionOf.has(id)) throw new Error(`${id} is in two Learn regions`);
+      regionOf.set(id, region.id);
+      continentOf.set(id, region.continent);
+    }
+  }
+  const playable = ids.filter((id, i) => COUNTRY_FACTS.get(original[i].properties!.name)?.playable);
+  const missing = playable.filter((id) => !regionOf.has(id));
+  if (missing.length) throw new Error(`Not in a Learn region: ${missing.join(', ')}`);
+
+  const object = topology.objects.countries;
+  const idOf = (geometry: AnyGeometry): string | undefined => COUNTRY_FACTS.get(geometry.properties.name)?.id;
+  const line = (filter: (a: AnyGeometry, b: AnyGeometry) => boolean) =>
+    encode(seamless(topojson.mesh(topology, object, filter).coordinates), 1);
+  const around = (inside: (geometry: AnyGeometry) => boolean) => line((a, b) => (a === b ? inside(a) : inside(a) !== inside(b)));
+
+  const flatPath = geoPath(projection);
+  const box = ([[x0, y0], [x1, y1]]: number[][]) => [round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)];
+  const focus = original.map((feature, i) => {
+    const id = ids[i];
+    if (!regionOf.has(id)) return null;
+    const corners = FOCUS_BOX[id];
+    if (corners) {
+      const [a, b] = corners.map((corner) => projection(corner)!);
+      return box([[Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])]]);
+    }
+    if (FOCUS_WHOLE.has(id)) return box(flatPath.bounds(feature));
+    const parts = partsOf(feature.geometry);
+    const largest = parts.reduce((a, b) => (geoArea({ type: 'Polygon', coordinates: b }) > geoArea({ type: 'Polygon', coordinates: a }) ? b : a));
+    return box(flatPath.bounds({ type: 'Polygon', coordinates: largest }));
+  });
+
+  const continents = [...new Set(REGIONS.map((r) => r.continent))];
+  return {
+    focus,
+    regions: Object.fromEntries(REGIONS.map((r) => [r.id, around((g) => regionOf.get(idOf(g) ?? '') === r.id)])),
+    continents: Object.fromEntries(continents.map((c) => [c, around((g) => continentOf.get(idOf(g) ?? '') === c)])),
+    regionBorders: Object.fromEntries(
+      continents.map((c) => [
+        c,
+        line((a, b) => {
+          const ra = regionOf.get(idOf(a) ?? '');
+          const rb = regionOf.get(idOf(b) ?? '');
+          return a !== b && continentOf.get(idOf(a) ?? '') === c && continentOf.get(idOf(b) ?? '') === c && ra !== rb;
+        }),
+      ]),
+    ),
+  };
 }
 
 /** The Learn card's map: South America, with Brazil picked out and asked about. */

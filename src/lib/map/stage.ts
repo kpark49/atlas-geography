@@ -5,7 +5,7 @@
  */
 import { COUNTRIES } from '#lib/countries.ts';
 import { EffectsLayer, type BeaconPoint, type MapDot, type Ripple, type RippleAnchor } from './effects';
-import { FlatMapView, MARKER_OFFSET, type Rect } from './flatMap';
+import { FlatMapView, MARKER_OFFSET, type MapLabel, type MapOverlay, type Rect } from './flatMap';
 import type { GlobeView } from './globe';
 import type { MapData } from './mapData';
 import type { Mark, MapPalette } from './palette';
@@ -77,6 +77,10 @@ export class MapStage {
   private readonly globeDotIndexes: number[];
   /** Island-panel countries that also get a dot on the flat map, because their panel is closed or hidden. */
   private islandDots = new Set<number>();
+  private overlays: readonly MapOverlay[] = [];
+  private labels: readonly MapLabel[] = [];
+  /** Which countries light up under the pointer (all, by default). Picks and onHover still report every country. */
+  private hoverable: ((index: number) => boolean) | null = null;
 
   constructor(elements: StageElements, map: MapData, palette: MapPalette, callbacks: StageCallbacks) {
     this.elements = elements;
@@ -87,7 +91,11 @@ export class MapStage {
     this.dotIndexes = map.countries.flatMap((country, index) => (country.dot ? [index] : []));
     this.globeDotIndexes = map.countries.flatMap((country, index) => (country.dot || country.globeDot ? [index] : []));
     this.effects = new EffectsLayer(elements.effectsCanvas);
-    this.effects.font = `500 11px ${getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace'}`;
+    const css = getComputedStyle(document.documentElement);
+    const mono = css.getPropertyValue('--mono') || 'monospace';
+    this.effects.font = `500 11px ${mono}`;
+    this.flat.monoFont = mono;
+    this.flat.labelFont = `500 12px ${css.getPropertyValue('--sans') || 'sans-serif'}`;
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const applyMotion = () => {
@@ -266,6 +274,35 @@ export class MapStage {
   setMarks(marks: ReadonlyMap<number, Mark>): void {
     this.marks = marks;
     this.globe?.setMarks(marks);
+    this.invalidate();
+  }
+
+  /** Lines drawn over the flat map, such as Learn's region outlines. */
+  setOverlays(overlays: readonly MapOverlay[]): void {
+    this.overlays = overlays;
+    this.invalidate();
+  }
+
+  /** Names placed on the flat map. */
+  setLabels(labels: readonly MapLabel[]): void {
+    this.labels = labels;
+    this.invalidate();
+  }
+
+  /** Limit which countries light up under the pointer; null lights up any. */
+  setHoverable(hoverable: ((index: number) => boolean) | null): void {
+    this.hoverable = hoverable;
+    this.syncHover();
+  }
+
+  /**
+   * Move the flat map so `box` (map units) fills the free area, with a margin
+   * (`padding` below 1). Takes `duration` ms; 0 jumps.
+   */
+  flyTo(box: Rect, padding = 0.9, duration = 900): void {
+    this.focusMove = null;
+    this.flat.flyTo(box, this.callbacks.layout().area, padding, duration);
+    this.hoverDirty = true;
     this.invalidate();
   }
 
@@ -491,8 +528,10 @@ export class MapStage {
     this.syncHover();
   }
 
+  /** The country drawn as hovered. */
   private get hover(): number | null {
-    return this.externalHover ?? this.pointerHover;
+    const index = this.externalHover ?? this.pointerHover;
+    return index !== null && this.hoverable && !this.hoverable(index) ? null : index;
   }
 
   private syncHover(): void {
@@ -545,7 +584,7 @@ export class MapStage {
     const drawn = this.dirty;
     if (this.dirty) {
       this.dirty = false;
-      if (this.mode === 'map') this.flat.draw({ marks: this.marks, hover: this.hover, palette: this.palette });
+      if (this.mode === 'map') this.flat.draw({ marks: this.marks, hover: this.hover, palette: this.palette, overlays: this.overlays, labels: this.labels });
       else this.globe?.render();
       this.placeMarkers();
     }

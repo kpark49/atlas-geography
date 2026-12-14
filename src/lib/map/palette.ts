@@ -22,6 +22,14 @@ export interface MapPalette {
   target: string;
   targetFill: string;
   labelBox: string;
+  /** Learn: how well a country is known (weak, getting there, solid), and land outside the region in view. */
+  weakFill: string;
+  fair: string;
+  fairFill: string;
+  solidFill: string;
+  mutedFill: string;
+  /** Learn: territories, and land far from the continent in view. */
+  faintFill: string;
 }
 
 export const PALETTES: Record<ThemeName, MapPalette> = {
@@ -42,6 +50,12 @@ export const PALETTES: Record<ThemeName, MapPalette> = {
     target: '#0284c7',
     targetFill: 'rgba(2,132,199,.5)',
     labelBox: '#ffffff',
+    weakFill: '#f0a8a8',
+    fair: '#ca8a04',
+    fairFill: '#f2dc8e',
+    solidFill: '#9ccfae',
+    mutedFill: '#e3e5e9',
+    faintFill: '#edeff2',
   },
   dark: {
     ink: '#eef1f7',
@@ -60,17 +74,57 @@ export const PALETTES: Record<ThemeName, MapPalette> = {
     target: '#4cc3fa',
     targetFill: 'rgba(76,195,250,.55)',
     labelBox: '#222c41',
+    weakFill: '#8f424c',
+    fair: '#facc15',
+    fairFill: '#8c7a33',
+    solidFill: '#2f7a53',
+    mutedFill: '#273249',
+    faintFill: '#222c40',
   },
 };
 
-/** How a country is marked during a round. */
-export type Mark = 'correct' | 'wrong' | 'target';
+/**
+ * How a country is marked: answers and the country asked about (quiz and
+ * Learn), and in Learn how well each is known, or that it is out of view.
+ */
+export type Mark = 'correct' | 'wrong' | 'target' | 'weak' | 'fair' | 'solid' | 'muted' | 'faint';
 
 export function markFill(palette: MapPalette, mark: Mark): string {
-  return mark === 'correct' ? palette.correctFill : mark === 'wrong' ? palette.wrongFill : palette.targetFill;
+  switch (mark) {
+    case 'correct':
+      return palette.correctFill;
+    case 'wrong':
+      return palette.wrongFill;
+    case 'target':
+      return palette.targetFill;
+    case 'weak':
+      return palette.weakFill;
+    case 'fair':
+      return palette.fairFill;
+    case 'solid':
+      return palette.solidFill;
+    case 'muted':
+      return palette.mutedFill;
+    case 'faint':
+      return palette.faintFill;
+  }
 }
 
 /** Solid color for a marked dot (tiny countries and island panels). */
 export function markDot(palette: MapPalette, mark: Mark): string {
-  return mark === 'correct' ? palette.correct : mark === 'wrong' ? palette.wrong : palette.target;
+  switch (mark) {
+    case 'correct':
+    case 'solid':
+      return palette.correct;
+    case 'wrong':
+    case 'weak':
+      return palette.wrong;
+    case 'target':
+      return palette.target;
+    case 'fair':
+      return palette.fair;
+    case 'muted':
+    case 'faint':
+      return palette.muted;
+  }
 }

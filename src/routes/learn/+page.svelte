@@ -1,23 +1,14 @@
+<script lang="ts">
+  import LearnApp from '#lib/ui/learn/LearnApp.svelte';
+</script>
+
 <svelte:head>
   <title>Learn the World Map – Atlas</title>
+  <meta
+    name="description"
+    content="Learn every country on the world map, one region at a time: a quick check of what you know, short lessons, spaced review and a final check. Free, no account needed."
+  />
 </svelte:head>
 
-<main class="placeholder">
-  <h1>Learn the World Map</h1>
-  <p>Coming soon. In the meantime, try the <a href="/world-map-quiz">world map quiz</a>.</p>
-</main>
-
-<style>
-  .placeholder {
-    max-width: 40rem;
-    margin: 0 auto;
-    padding: 4rem 1.5rem;
-  }
-  h1 {
-    font: 500 36px/1.15 var(--serif);
-    margin: 0 0 8px;
-  }
-  a {
-    color: var(--sky);
-  }
-</style>
+<h1 class="visually-hidden">Learn the World Map</h1>
+<LearnApp />

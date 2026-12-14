@@ -18,6 +18,41 @@ export interface FlatMapDrawState {
   marks: ReadonlyMap<number, Mark>;
   hover: number | null;
   palette: MapPalette;
+  /** Lines drawn over the countries (Learn's region and continent outlines). */
+  overlays?: readonly MapOverlay[];
+  /** Text placed on the map, kept clear of each other. */
+  labels?: readonly MapLabel[];
+}
+
+export interface MapOverlay {
+  path: Path2D;
+  color: string;
+  /** Line width in screen pixels. */
+  width: number;
+  alpha?: number;
+}
+
+export interface MapLabel {
+  /** Where the label is centred, in map units. */
+  x: number;
+  y: number;
+  text: string;
+  /** Extra screen offset, for labels the neighbors crowd. */
+  dx?: number;
+  dy?: number;
+  /** Small sky-blue capitals (a signpost such as "Up next") instead of a country name. */
+  accent?: boolean;
+}
+
+/** A smooth move to a new view: zoom eases in log space, the middle moves in map units. */
+interface Flight {
+  elapsed: number;
+  duration: number;
+  from: { zoom: number; mapX: number; mapY: number };
+  to: { zoom: number; mapX: number; mapY: number };
+  /** The screen point the middle of the view is held at. */
+  screenX: number;
+  screenY: number;
 }
 
 const MIN_ZOOM = 1;
@@ -59,6 +94,10 @@ export class FlatMapView {
   /** Once the player pans or zooms, resizing no longer resets the view. */
   private moved = false;
   private reducedMotion = false;
+  private flight: Flight | null = null;
+  /** Fonts for map labels, from the page's CSS. */
+  labelFont = '500 12px sans-serif';
+  monoFont = 'monospace';
 
   constructor(canvas: HTMLCanvasElement, map: MapData) {
     this.map = map;
@@ -176,6 +215,7 @@ export class FlatMapView {
   /** Zoom around a screen point. `deltaY` is a wheel delta in pixels. */
   zoomAt(screenX: number, screenY: number, deltaY: number): void {
     this.moved = true;
+    this.flight = null;
     const [mapX, mapY] = this.toMap(screenX, screenY);
     this.anchor = { screenX, screenY, mapX, mapY };
     this.targetZoom = clamp(this.targetZoom * Math.exp(-deltaY * ZOOM_SENSITIVITY), MIN_ZOOM, MAX_ZOOM);
@@ -185,6 +225,7 @@ export class FlatMapView {
   /** Zoom by `factor` around a screen point at once, with no easing (a two-finger pinch follows the fingers). */
   zoomByFactor(screenX: number, screenY: number, factor: number): void {
     this.moved = true;
+    this.flight = null;
     const [mapX, mapY] = this.toMap(screenX, screenY);
     this.anchor = { screenX, screenY, mapX, mapY };
     this.targetZoom = clamp(this.zoom * factor, MIN_ZOOM, MAX_ZOOM);
@@ -193,6 +234,7 @@ export class FlatMapView {
 
   panBy(dx: number, dy: number): void {
     this.moved = true;
+    this.flight = null;
     this.targetZoom = this.zoom;
     this.anchor = null;
     this.offsetX += dx;
@@ -200,8 +242,51 @@ export class FlatMapView {
     this.clampPan();
   }
 
+  /**
+   * Move the view so `box` (map units) fills `area` (screen), times `padding`
+   * (below 1 leaves a margin), over `duration` ms; 0 or reduced motion jumps.
+   * Afterwards the view stays put on resize, as after the player moves it.
+   */
+  flyTo(box: Rect, area: Rect, padding = 0.9, duration = 900): void {
+    const boxWidth = Math.max(1, box.x1 - box.x0);
+    const boxHeight = Math.max(1, box.y1 - box.y0);
+    const scale = Math.min((area.x1 - area.x0) / boxWidth, (area.y1 - area.y0) / boxHeight) * padding;
+    const zoom = clamp(scale / this.baseScale, MIN_ZOOM, MAX_ZOOM);
+    const screenX = (area.x0 + area.x1) / 2;
+    const screenY = (area.y0 + area.y1) / 2;
+    const [mapX, mapY] = this.toMap(screenX, screenY);
+    this.moved = true;
+    this.anchor = null;
+    this.flight = {
+      elapsed: 0,
+      duration: this.reducedMotion ? 0 : duration,
+      from: { zoom: this.zoom, mapX, mapY },
+      to: { zoom, mapX: (box.x0 + box.x1) / 2, mapY: (box.y0 + box.y1) / 2 },
+      screenX,
+      screenY,
+    };
+    if (this.flight.duration === 0) this.stepFlight(0);
+  }
+
+  /** Advance a flight; true while it is still going. */
+  private stepFlight(elapsed: number): boolean {
+    const f = this.flight;
+    if (!f) return false;
+    f.elapsed += Math.min(elapsed, 100);
+    const t = f.duration ? Math.min(1, f.elapsed / f.duration) : 1;
+    const ease = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+    this.zoom = this.targetZoom = f.from.zoom * (f.to.zoom / f.from.zoom) ** ease;
+    const mapX = f.from.mapX + (f.to.mapX - f.from.mapX) * ease;
+    const mapY = f.from.mapY + (f.to.mapY - f.from.mapY) * ease;
+    this.offsetX = f.screenX - mapX * this.scale;
+    this.offsetY = f.screenY - mapY * this.scale;
+    if (t >= 1) this.flight = null;
+    return this.flight !== null;
+  }
+
   /** Advance the zoom animation by `elapsed` ms. Returns true while still moving. */
   step(elapsed: number): boolean {
+    if (this.flight) return this.stepFlight(elapsed) || true;
     if (!this.anchor || Math.abs(this.targetZoom - this.zoom) < 1e-4) return false;
     // Ease in log space so zooming in and out feel the same speed.
     const t = 1 - Math.exp(-Math.min(elapsed, 100) / ZOOM_EASING_MS);
@@ -237,7 +322,7 @@ export class FlatMapView {
     return coarse;
   }
 
-  draw({ marks, hover, palette }: FlatMapDrawState): void {
+  draw({ marks, hover, palette, overlays, labels }: FlatMapDrawState): void {
     const c = this.context;
     const k = this.scale;
     const level = this.level();
@@ -277,6 +362,54 @@ export class FlatMapView {
       c.strokeStyle = palette.coast;
       c.lineWidth = 0.8 / k;
       c.stroke(level.outlines[hover] ?? level.fills[hover]);
+    }
+
+    if (overlays?.length) {
+      c.save();
+      c.lineJoin = 'round';
+      c.lineCap = 'round';
+      for (const overlay of overlays) {
+        c.globalAlpha = overlay.alpha ?? 1;
+        c.strokeStyle = overlay.color;
+        c.lineWidth = overlay.width / k;
+        c.stroke(overlay.path);
+      }
+      c.restore();
+    }
+    if (labels?.length) this.drawLabels(labels, palette);
+  }
+
+  /** Country names with a halo, pushed down where they would overlap one already placed. */
+  private drawLabels(labels: readonly MapLabel[], palette: MapPalette): void {
+    const c = this.context;
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    const placed: { x: number; y: number; w: number }[] = [];
+    const items = labels
+      .map((label) => {
+        const [x, y] = this.toScreen(label.x, label.y);
+        c.font = label.accent ? `500 11px ${this.monoFont}` : this.labelFont;
+        const text = label.accent ? label.text.toUpperCase() : label.text;
+        return { label, text, font: c.font, x: x + (label.dx ?? 0), y: y + (label.dy ?? 0), w: c.measureText(text).width + 6 };
+      })
+      .sort((a, b) => a.y - b.y);
+    for (const item of items) {
+      for (let j = 0; j < placed.length; j++) {
+        const other = placed[j];
+        if (Math.abs(item.x - other.x) < (item.w + other.w) / 2 && Math.abs(item.y - other.y) < 14) {
+          item.y = other.y + 14;
+          j = -1;
+        }
+      }
+      placed.push(item);
+      c.font = item.font;
+      c.strokeStyle = item.label.accent ? palette.ocean : palette.land;
+      c.lineWidth = 3;
+      c.strokeText(item.text, item.x, item.y);
+      c.fillStyle = item.label.accent ? palette.target : palette.ink;
+      c.fillText(item.text, item.x, item.y);
     }
   }
 
