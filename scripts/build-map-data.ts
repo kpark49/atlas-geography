@@ -559,7 +559,13 @@ function main() {
   write('home-map.json', buildHomeMap(topology, original, facts.map((f) => f.id), names));
 }
 
-/** Width and height of the small world map on the home page's Quiz card. */
+/** The Learn card's map: South America, with Brazil picked out and asked about. */
+const LEARN_MAP_FOCUS = ['ARG', 'BOL', 'BRA', 'CHL', 'COL', 'ECU', 'GUY', 'PRY', 'PER', 'SUR', 'URY', 'VEN'];
+const LEARN_MAP_PICK = 'BRA';
+/** Where the question mark sits on Brazil, as [longitude, latitude]. */
+const LEARN_MAP_MARK: [number, number] = [-53, -10];
+
+/** Width and height of the small maps on the home page's cards. */
 const HOME_MAP_WIDTH = 560;
 const HOME_MAP_HEIGHT = 330;
 /** Islands smaller than this (steradians) are left off the home page map, so it stays calm. */
@@ -586,10 +592,38 @@ function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPo
     .fitExtent([[-6, 0], [HOME_MAP_WIDTH + 6, HOME_MAP_HEIGHT]], { type: 'FeatureCollection', features: kept.map((k) => k.feature) })
     .clipExtent([[0, 0], [HOME_MAP_WIDTH, HOME_MAP_HEIGHT]]);
   const path = geoPath(projection).digits(1);
+
+  // Learn: framed on South America's mainlands, its neighbours drawn faintly around it.
+  const mainland = (feature: Feature<MultiPolygon>): Polygon => ({
+    type: 'Polygon',
+    coordinates: feature.geometry.coordinates.reduce((a, b) =>
+      geoArea({ type: 'Polygon', coordinates: b }) > geoArea({ type: 'Polygon', coordinates: a }) ? b : a,
+    ),
+  });
+  const focus = kept.filter((k) => LEARN_MAP_FOCUS.includes(k.id));
+  const learnProjection = geoMercator()
+    .fitExtent(
+      [[HOME_MAP_WIDTH * 0.04, HOME_MAP_HEIGHT * 0.04], [HOME_MAP_WIDTH * 0.96, HOME_MAP_HEIGHT * 0.96]],
+      { type: 'GeometryCollection', geometries: focus.map((k) => mainland(k.feature)) },
+    )
+    .clipExtent([[0, 0], [HOME_MAP_WIDTH, HOME_MAP_HEIGHT]]);
+  const learnPath = geoPath(learnProjection).digits(1);
+  const [markX, markY] = learnProjection(LEARN_MAP_MARK) ?? [0, 0];
+
   return {
     width: HOME_MAP_WIDTH,
     height: HOME_MAP_HEIGHT,
     countries: kept.map((k) => ({ id: k.id, d: path(k.feature) ?? '' })).filter((c) => c.d),
+    learn: {
+      countries: kept
+        .map((k) => ({
+          id: k.id,
+          d: learnPath(k.feature) ?? '',
+          role: k.id === LEARN_MAP_PICK ? 'pick' : LEARN_MAP_FOCUS.includes(k.id) ? 'focus' : 'out',
+        }))
+        .filter((c) => c.d),
+      mark: [round(markX, 1), round(markY, 1)],
+    },
   };
 }
 

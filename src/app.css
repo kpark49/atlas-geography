@@ -20,6 +20,9 @@
   --coast: #475569;
   --ok-fill: #9ccfae;
   --no-fill: #f0a8a8;
+  /* Land outside the region being shown, and the country being asked about. */
+  --off: #e3e5e9;
+  --pick: #a8d4ec;
   --serif: 'Source Serif 4 Variable', Georgia, serif;
   --sans: Inter, system-ui, -apple-system, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
@@ -44,6 +47,8 @@
   --coast: #adb9ce;
   --ok-fill: #2f7a53;
   --no-fill: #8f424c;
+  --off: #252f45;
+  --pick: #2f6c93;
   color-scheme: dark;
 }
 

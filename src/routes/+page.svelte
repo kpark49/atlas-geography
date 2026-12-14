@@ -2,6 +2,8 @@
   import homeMap from '#data/generated/home-map.json';
   import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
 
+  const learnMap = homeMap.learn;
+
   /** How the countries on the Quiz card's map are marked, as if mid-round. */
   const QUIZ_MARKS: Record<string, 'ok' | 'no'> = { BRA: 'ok', EGY: 'ok', IND: 'ok', AUS: 'ok', CAN: 'ok', ARG: 'no' };
 </script>
@@ -24,6 +26,23 @@
 <main class="wrap">
   <h1>Game modes</h1>
   <div class="grid">
+    <a class="card" href="/learn">
+      <h2>Learn</h2>
+      <span class="thumb">
+        <svg
+          viewBox="0 0 {homeMap.width} {homeMap.height}"
+          role="img"
+          aria-label="Map of South America with one country highlighted and marked with a question mark"
+        >
+          {#each learnMap.countries as country (country.id)}
+            <path d={country.d} class={country.role} />
+          {/each}
+          <text class="ask" x={learnMap.mark[0]} y={learnMap.mark[1]} dy=".35em">?</text>
+        </svg>
+        <span class="play"><b>Start learning</b></span>
+      </span>
+      <p>Learn every country, one continent at a time.</p>
+    </a>
     <a class="card" href="/world-map-quiz">
       <h2>Quiz</h2>
       <span class="thumb">
@@ -146,6 +165,22 @@
   }
   path.no {
     fill: var(--no-fill);
+  }
+  path.out {
+    fill: var(--off);
+    stroke: var(--divider);
+  }
+  path.pick {
+    fill: var(--pick);
+  }
+  .ask {
+    font: 500 44px var(--sans);
+    fill: var(--ink);
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: var(--land);
+    stroke-width: 4px;
+    stroke-linejoin: round;
   }
   .play {
     position: absolute;
