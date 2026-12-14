@@ -211,6 +211,9 @@
       else if (!pool.has(id)) marks.set(country.index, 'faint');
     }
     stage.setMarks(marks);
+    // Small countries get a dot only while their own region is being learned.
+    const dotted = new Set(lesson?.order.map(indexOf) ?? []);
+    stage.setDotsShown((index) => dotted.has(index));
     const clickable = new Set(can.map(indexOf));
     stage.setHoverable(mode === 'hub' ? () => false : (index) => clickable.has(index));
     drawOverlays();
@@ -833,7 +836,7 @@
           onHover: hubHover,
           layout: () => ({ area: room(), avoid: [] }),
         });
-        // Tiny island countries get a dot, as on the quiz map with its close-up panels closed.
+        // Tiny island countries get a dot, as on the quiz map with its close-up panels closed (shown only in their region's lessons).
         stage.setIslandDots(map.countries.flatMap((c, i) => (c.globeDot ? [i] : [])));
         loadMapDetail(map, () => stage?.detailLoaded());
         status = 'ready';

@@ -81,6 +81,8 @@ export class MapStage {
   private labels: readonly MapLabel[] = [];
   /** Which countries light up under the pointer (all, by default). Picks and onHover still report every country. */
   private hoverable: ((index: number) => boolean) | null = null;
+  /** Which countries' dots the flat map shows (all, by default). */
+  private dotShown: ((index: number) => boolean) | null = null;
 
   constructor(elements: StageElements, map: MapData, palette: MapPalette, callbacks: StageCallbacks) {
     this.elements = elements;
@@ -289,6 +291,12 @@ export class MapStage {
     this.invalidate();
   }
 
+  /** Limit which countries get a dot on the flat map; null shows them all. */
+  setDotsShown(shown: ((index: number) => boolean) | null): void {
+    this.dotShown = shown;
+    this.invalidate();
+  }
+
   /** Limit which countries light up under the pointer; null lights up any. */
   setHoverable(hoverable: ((index: number) => boolean) | null): void {
     this.hoverable = hoverable;
@@ -485,11 +493,13 @@ export class MapStage {
       return points;
     }
     for (const index of this.dotIndexes) {
+      if (this.dotShown && !this.dotShown(index)) continue;
       const [x, y] = this.flat.toScreen(this.map.countries[index].dot![0], this.map.countries[index].dot![1]);
       points.push({ index, x, y });
     }
     // Islands whose panel is closed sit on their label point.
     for (const index of this.islandDots) {
+      if (this.dotShown && !this.dotShown(index)) continue;
       const [x, y] = this.flat.toScreen(...this.map.countries[index].label);
       points.push({ index, x, y });
     }
