@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { COUNTRIES } from '#lib/countries.ts';
   import { playCorrect, playWrong } from '#lib/audio/tones.ts';
   import { NameMatcher } from '#lib/games/names.ts';
@@ -112,9 +113,17 @@
   let clock: ReturnType<typeof setInterval> | null = null;
   const matcher = new NameMatcher(COUNTRIES.filter((c) => c.playable));
 
+  /**
+   * Phones (narrow, or short in landscape) always use the globe: the flat map
+   * and its island panels don't fit. The saved View is kept for larger screens.
+   */
+  const phone = new MediaQuery('(max-width: 640px), (max-height: 500px)');
+  /** Set if the globe can't run here (no WebGL); then even phones fall back to the map. */
+  let globeFailed = $state(false);
+  const view = $derived<ViewMode>(phone.current && !globeFailed ? 'globe' : settings.view);
   const palette = $derived(PALETTES[theme]);
   const typing = $derived(settings.questionType === 'type');
-  const showPanels = $derived(status === 'ready' && settings.panels && settings.view === 'map' && panels.length > 0);
+  const showPanels = $derived(status === 'ready' && settings.panels && view === 'map' && panels.length > 0);
   const ticker = $derived(round ? round.log.slice(0, TICKER_LINES) : []);
   const bottomInset = $derived(card ? card.offsetHeight + 20 : 10);
   const noRegions = $derived(countryListEmpty(settings.regions, settings.level));
@@ -131,7 +140,8 @@
     const marks = new Map<number, Mark>();
     if (!round) return marks;
     for (const [index, mark] of round.marks) if (!faded.has(index)) marks.set(index, mark);
-    if (typing && round.target && !round.locked) marks.set(round.target.index, 'target');
+    // Before Begin, nothing gives the first question away.
+    if (typing && !waiting && round.target && !round.locked) marks.set(round.target.index, 'target');
     return marks;
   });
 
@@ -243,11 +253,13 @@
     if (!round) return;
     const next: QuizStats = { ...stats, roundsCompleted: stats.roundsCompleted + 1 };
     const key = bestTimeKey(settings);
+    // Only a perfect round can set a best time, so racing through with wrong answers never wins.
+    const perfect = round.correct === round.answered;
     if (settings.timer === 'round' && round.answered > 0) {
       roundTime = performance.now() - roundStartedAt;
       const previous = stats.bestTimes[key];
       // A retry of the missed countries is a different, shorter round: it never sets a best time.
-      if (!retrying && (previous === undefined || roundTime < previous)) {
+      if (!retrying && perfect && (previous === undefined || roundTime < previous)) {
         newBestTime = previous !== undefined;
         next.bestTimes = { ...stats.bestTimes, [key]: roundTime };
       }
@@ -265,6 +277,7 @@
       time: roundTime,
       bestTime: retrying ? null : (next.bestTimes[key] ?? null),
       newBestTime,
+      timeCounts: perfect && !retrying,
       setLabel: retrying ? `Retry of ${round.answered} missed` : countryListLabel(),
       modeLabel: typing ? 'Type the name' : 'Click the country',
     };
@@ -387,7 +400,6 @@
   function changeSettings(patch: Partial<QuizSettings>): void {
     settings = { ...settings, ...patch };
     void store.save(quizSettingsSchema, settings);
-    if (patch.view) void switchView(patch.view);
     if (patch.answered === 'keep') faded = new Set();
     if (patch.answered === 'fade' && round) faded = new Set(round.marks.keys());
     if (patch.view || 'panels' in patch) beginQuestionMap();
@@ -419,12 +431,19 @@
     });
   }
 
-  async function switchView(view: ViewMode): Promise<void> {
-    if (!stage || stage.view === view) return;
+  /** The view being switched to, so a second call while the globe loads doesn't start another switch. */
+  let switchingTo: ViewMode | null = null;
+
+  async function switchView(next: ViewMode): Promise<void> {
+    if (!stage || (switchingTo ?? stage.view) === next) return;
+    switchingTo = next;
     try {
-      await stage.setView(view);
+      await stage.setView(next);
     } catch {
+      globeFailed = true;
       settings = { ...settings, view: 'map' };
+    } finally {
+      switchingTo = null;
     }
   }
 
@@ -507,7 +526,7 @@
             round: () => round,
           };
         }
-        if (settings.view === 'globe') await switchView('globe');
+        if (view === 'globe') await switchView('globe');
         restart();
       } catch (error) {
         status = 'error';
@@ -535,6 +554,13 @@
 
   $effect(() => {
     stage?.setExternalHover(panelHover);
+  });
+
+  // Follow the view: a change in Settings, or the screen crossing the phone size.
+  $effect(() => {
+    const next = view;
+    if (status !== 'ready') return;
+    void switchView(next).then(beginQuestionMap);
   });
 
   // On the flat map, a closed or hidden island panel hands its countries back to the map as dots.
@@ -673,6 +699,7 @@
     bind:this={settingsDialog}
     {settings}
     {theme}
+    globeOnly={phone.current && !globeFailed}
     onChange={changeSettings}
     onTheme={setTheme}
     onClose={settingsClosed}

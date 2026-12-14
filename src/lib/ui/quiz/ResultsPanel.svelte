@@ -17,6 +17,8 @@
     time: number | null;
     bestTime: number | null;
     newBestTime: boolean;
+    /** False when this round couldn't set a best time (not perfect, or a retry). */
+    timeCounts: boolean;
     /** What was asked, e.g. "All 197 countries", and how, e.g. "Type the name". */
     setLabel: string;
     modeLabel: string;
@@ -259,6 +261,7 @@
             <dd>
               {formatTime(counted(results.time, 2))}
               {#if results.newBestTime}<small class="best">New best</small>
+              {:else if !results.timeCounts && results.bestTime === null}<small>Best: perfect rounds only</small>
               {:else if results.bestTime !== null}<small>Best {formatTime(results.bestTime)}</small>{/if}
             </dd>
           </div>

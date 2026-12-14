@@ -100,14 +100,17 @@ export const quizSettingsSchema: Schema<QuizSettings> = {
 export interface QuizStats {
   bestStreak: number;
   roundsCompleted: number;
-  /** Fastest completed whole-round times (ms), by the settings that shape a round. */
+  /** Fastest perfect whole-round times (ms), by the settings that shape a round. */
   bestTimes: Record<string, number>;
 }
 
 export const quizStatsSchema: Schema<QuizStats> = {
   key: 'quiz-stats',
-  version: 1,
+  version: 2,
   defaults: () => ({ bestStreak: 0, roundsCompleted: 0, bestTimes: {} }),
+  // Version 1 counted best times from any finished round; now only perfect rounds count, so old times are dropped.
+  migrate: (data, fromVersion) =>
+    fromVersion === 1 && typeof data === 'object' && data !== null ? { ...data, bestTimes: {} } : data,
 };
 
 /** Which best time a round competes with: rounds with the same regions, level and rules. */

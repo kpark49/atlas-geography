@@ -32,9 +32,11 @@
     onClose: () => void;
     /** Puts every setting back to its default. */
     onReset: () => void;
+    /** On phones the globe is the only view, so the Map section (view and island panels) is left out. */
+    globeOnly?: boolean;
   }
 
-  let { settings, theme, onChange, onTheme, onClose, onReset }: Props = $props();
+  let { settings, theme, onChange, onTheme, onClose, onReset, globeOnly = false }: Props = $props();
 
   let dialog: HTMLDialogElement;
 
@@ -158,40 +160,47 @@
       ],
     });
 
+    // Phones only have the globe, which has no island panels, so there is nothing to choose there.
+    const mapSection: Section[] = globeOnly
+      ? []
+      : [
+          {
+            title: 'Map',
+            settings: [
+              {
+                id: 'view',
+                title: 'View',
+                icon: 'view',
+                current: settings.view,
+                pick: set('view'),
+                choices: [
+                  { value: 'map', label: 'Map', icon: 'flatMap' },
+                  { value: 'globe', label: 'Globe', icon: 'globe' },
+                ],
+              },
+              {
+                id: 'islands',
+                title: 'Island panels',
+                help: 'Close-ups of the tiny Caribbean and Pacific countries.',
+                icon: 'islands',
+                current: settings.panels,
+                pick: set('panels'),
+                choices: [
+                  { value: true, label: 'Show', help: 'Island panels in the corners', icon: 'panelOn' },
+                  { value: false, label: 'Hide', help: 'Just the dots on the map', icon: 'panelOff' },
+                ],
+              },
+            ],
+          },
+        ];
+
     return [
       {
         title: 'Countries',
         settings: [],
       },
       { title: 'Answering', settings: answering },
-      {
-        title: 'Map',
-        settings: [
-          {
-            id: 'view',
-            title: 'View',
-            icon: 'view',
-            current: settings.view,
-            pick: set('view'),
-            choices: [
-              { value: 'map', label: 'Map', icon: 'flatMap' },
-              { value: 'globe', label: 'Globe', icon: 'globe' },
-            ],
-          },
-          {
-            id: 'islands',
-            title: 'Island panels',
-            help: 'Close-ups of the tiny Caribbean and Pacific countries.',
-            icon: 'islands',
-            current: settings.panels,
-            pick: set('panels'),
-            choices: [
-              { value: true, label: 'Show', help: 'Island panels in the corners', icon: 'panelOn' },
-              { value: false, label: 'Hide', help: 'Just the dots on the map', icon: 'panelOff' },
-            ],
-          },
-        ],
-      },
+      ...mapSection,
       {
         title: 'Look & sound',
         settings: [
