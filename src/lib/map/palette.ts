@@ -30,6 +30,8 @@ export interface MapPalette {
   mutedFill: string;
   /** Learn: territories, and land far from the continent in view. */
   faintFill: string;
+  /** Learn: the soft outline of land outside the region being learned. */
+  quietLine: string;
 }
 
 export const PALETTES: Record<ThemeName, MapPalette> = {
@@ -56,6 +58,7 @@ export const PALETTES: Record<ThemeName, MapPalette> = {
     solidFill: '#9ccfae',
     mutedFill: '#e3e5e9',
     faintFill: '#edeff2',
+    quietLine: '#cdd2da',
   },
   dark: {
     ink: '#eef1f7',
@@ -80,6 +83,7 @@ export const PALETTES: Record<ThemeName, MapPalette> = {
     solidFill: '#2f7a53',
     mutedFill: '#273249',
     faintFill: '#222c40',
+    quietLine: '#39465f',
   },
 };
 

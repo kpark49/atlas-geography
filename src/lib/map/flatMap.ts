@@ -24,6 +24,8 @@ export interface FlatMapDrawState {
   labels?: readonly MapLabel[];
   /** Countries faded nearly into the ocean, fill and outline (Learn's other continents). */
   faded?: ReadonlySet<number>;
+  /** Countries drawn as quiet background: flat grey with soft outlines (land outside a Learn lesson). */
+  quiet?: ReadonlySet<number>;
 }
 
 /** How much of a faded country still shows. */
@@ -332,7 +334,7 @@ export class FlatMapView {
     return coarse;
   }
 
-  draw({ marks, hover, palette, overlays, labels, faded }: FlatMapDrawState): void {
+  draw({ marks, hover, palette, overlays, labels, faded, quiet }: FlatMapDrawState): void {
     const c = this.context;
     const k = this.scale;
     const level = this.level();
@@ -372,6 +374,15 @@ export class FlatMapView {
       c.strokeStyle = palette.edge;
       c.lineWidth = 1.2 / k;
       c.stroke(this.map.sphere);
+    }
+
+    if (quiet?.size) {
+      // Paint over the country and its dark outline; the region's own edge is redrawn on top by an overlay.
+      c.fillStyle = palette.mutedFill;
+      c.strokeStyle = palette.quietLine;
+      c.lineWidth = 0.9 / k;
+      for (const index of quiet) c.fill(level.fills[index], 'evenodd');
+      for (const index of quiet) c.stroke(level.outlines[index] ?? level.fills[index]);
     }
 
     if (faded?.size) {

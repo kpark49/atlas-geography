@@ -91,6 +91,9 @@
 
   let cardOpen = $state(true);
   let header: HTMLElement | undefined = $state();
+  let headerHeight = $state(0);
+  /** Where the heading ends on screen (it sits 8px from the top; lower on phones). */
+  const headerBottom = $derived((header?.offsetTop ?? 8) + headerHeight);
   let resetArmed = $state(false);
 
   /* ---------- map ---------- */
@@ -219,21 +222,25 @@
     const pool = new Set(lesson?.order ?? []);
     // With a continent open, the rest of the world fades nearly into the ocean.
     const faded = new Set<number>();
+    // In a lesson, land outside it is quiet grey background.
+    const quiet = new Set<number>();
     for (const country of COUNTRIES) {
       if (mode === 'hub' && continent && country.continent !== continent) faded.add(country.index);
       const id = country.id;
       if (!inCourse.has(id)) {
-        marks.set(country.index, 'faint');
+        if (mode === 'lesson') quiet.add(country.index);
+        else marks.set(country.index, 'faint');
         continue;
       }
       if (mode === 'hub') {
         const mark = STATUS_MARKS[levelOf(progress, id)];
         if (mark) marks.set(country.index, mark);
       } else if (answers[id]) marks.set(country.index, answers[id]);
-      else if (!pool.has(id)) marks.set(country.index, 'faint');
+      else if (!pool.has(id)) quiet.add(country.index);
     }
     stage.setMarks(marks);
     stage.setFaded(faded);
+    stage.setQuiet(quiet);
     // Small countries get a dot only while their own region is being learned.
     const dotted = new Set(lesson?.order.map(indexOf) ?? []);
     stage.setDotsShown((index) => dotted.has(index));
@@ -261,6 +268,10 @@
         const path = hovered.kind === 'region' ? learnMap.regions.get(hovered.key) : learnMap.continents.get(hovered.key);
         if (path) list.push({ path, color: ink, width: 2 });
       }
+    }
+    if (mode === 'lesson' && lesson?.region) {
+      // The region's own edge, crisp against the quiet land around it.
+      list.push({ path: learnMap.regions.get(lesson.region.id)!, color: palette.coast, width: 0.8 });
     }
     stage.setOverlays(list);
   }
@@ -926,7 +937,12 @@
     onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })}
   ></div>
 
-  <header class="header" aria-live="polite" bind:this={header}>
+  {#if mode === 'lesson'}
+    <!-- The map fades out under the heading, so the text always reads clearly. -->
+    <div class="fade" style:height="{headerBottom + 70}px" aria-hidden="true"></div>
+  {/if}
+
+  <header class="header" aria-live="polite" bind:this={header} bind:offsetHeight={headerHeight}>
     <small>{head.kicker}</small>
     {#if head.title}<strong>{head.title}</strong>{/if}
     <!-- Teaching text is the app's own, with <b> for emphasis. -->
@@ -1100,6 +1116,17 @@
   .input:global(.dragging) {
     cursor: grabbing;
   }
+  .fade {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: linear-gradient(to bottom, var(--ocean) 0, var(--ocean) calc(100% - 140px), transparent);
+    pointer-events: none;
+    transition: height 0.3s;
+  }
+
   /* The prompt, as in the quiz: kicker, serif title, a line of teaching text. */
   .header {
     position: absolute;

@@ -83,6 +83,7 @@ export class MapStage {
   /** Which countries light up under the pointer (all, by default). Picks and onHover still report every country. */
   private hoverable: ((index: number) => boolean) | null = null;
   private faded: ReadonlySet<number> = new Set();
+  private quiet: ReadonlySet<number> = new Set();
   /** Which countries' dots the flat map shows (all, by default). */
   private dotShown: ((index: number) => boolean) | null = null;
 
@@ -296,6 +297,12 @@ export class MapStage {
   /** Countries faded nearly into the ocean on the flat map. */
   setFaded(faded: ReadonlySet<number>): void {
     this.faded = faded;
+    this.invalidate();
+  }
+
+  /** Countries drawn as quiet grey background on the flat map. */
+  setQuiet(quiet: ReadonlySet<number>): void {
+    this.quiet = quiet;
     this.invalidate();
   }
 
@@ -608,7 +615,7 @@ export class MapStage {
     const drawn = this.dirty;
     if (this.dirty) {
       this.dirty = false;
-      if (this.mode === 'map') this.flat.draw({ marks: this.marks, hover: this.hover, palette: this.palette, overlays: this.overlays, labels: this.labels, faded: this.faded });
+      if (this.mode === 'map') this.flat.draw({ marks: this.marks, hover: this.hover, palette: this.palette, overlays: this.overlays, labels: this.labels, faded: this.faded, quiet: this.quiet });
       else this.globe?.render();
       this.placeMarkers();
     }
