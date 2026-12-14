@@ -72,10 +72,8 @@ async function fetchJson<T>(url: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-/**
- * Load the coarse map. `onDetail` is called each time a finer level arrives.
- */
-export async function loadMapData(onDetail: () => void): Promise<MapData> {
+/** Load the coarse map: enough to draw it, find countries and play. */
+export async function loadMapData(): Promise<MapData> {
   const coarse = await fetchJson<CoarseData>(coarseUrl);
   const map: MapData = {
     width: coarse.width,
@@ -85,6 +83,19 @@ export async function loadMapData(onDetail: () => void): Promise<MapData> {
     countries: coarse.countries,
     levels: [toLevel(coarse), null, null],
   };
+  return map;
+}
+
+const detailRequested = new WeakSet<MapData>();
+
+/**
+ * Fetch the sharper borders for zooming in (medium, then full), once per map.
+ * Only the flat map draws them, so this waits until it is first shown: phones,
+ * which only show the globe, never download them. `onDetail` runs as each arrives.
+ */
+export function loadMapDetail(map: MapData, onDetail: () => void): void {
+  if (detailRequested.has(map)) return;
+  detailRequested.add(map);
   const loadLevel = async (index: 1 | 2, url: string) => {
     try {
       map.levels[index] = toLevel(await fetchJson<LevelData>(url));
@@ -95,5 +106,4 @@ export async function loadMapData(onDetail: () => void): Promise<MapData> {
   };
   // Medium first, then full, without competing with the first paint.
   void loadLevel(1, mediumUrl).then(() => loadLevel(2, fullUrl));
-  return map;
 }

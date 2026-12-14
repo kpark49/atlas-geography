@@ -20,7 +20,7 @@
   import type { RippleAnchor } from '#lib/map/effects.ts';
   import type { Rect } from '#lib/map/flatMap.ts';
   import { loadIslandPanels, type IslandPanel } from '#lib/map/islandPanels.ts';
-  import { loadMapData } from '#lib/map/mapData.ts';
+  import { loadMapData, loadMapDetail, type MapData } from '#lib/map/mapData.ts';
   import { PALETTES, type Mark, type ThemeName } from '#lib/map/palette.ts';
   import { MapStage, type ViewMode } from '#lib/map/stage.ts';
   import {
@@ -105,6 +105,8 @@
   const markers = $state({}) as Record<'N' | 'S' | 'E' | 'W', HTMLElement>;
 
   let stage: MapStage | null = null;
+  /** Not reactive on purpose: `status` turning 'ready' is what effects wait for. */
+  let mapData: MapData | null = null;
   let quizCountries: QuizCountry[] = [];
   let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
   let resultsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -494,7 +496,7 @@
       await tick();
       try {
         const [map, islandPanels] = await Promise.all([
-          loadMapData(() => stage?.detailLoaded()),
+          loadMapData(),
           loadIslandPanels().catch(() => [] as IslandPanel[]),
         ]);
         if (cancelled) return;
@@ -507,6 +509,7 @@
           area: map.countries[c.index].area,
         }));
         panels = islandPanels;
+        mapData = map;
         stage = new MapStage(
           { mapCanvas, globeCanvas, effectsCanvas, input: inputLayer, markers },
           map,
@@ -557,6 +560,11 @@
   });
 
   // Follow the view: a change in Settings, or the screen crossing the phone size.
+  // The flat map's sharper borders load the first time it is shown, never on a globe-only phone.
+  $effect(() => {
+    if (status === 'ready' && view === 'map' && mapData) loadMapDetail(mapData, () => stage?.detailLoaded());
+  });
+
   $effect(() => {
     const next = view;
     if (status !== 'ready') return;
