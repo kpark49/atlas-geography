@@ -38,7 +38,6 @@ export interface QuizSettings {
   /** Seconds per question when the timer is per question. */
   questionSeconds: number;
   afterMiss: AfterMiss;
-  hints: boolean;
   typing: Typing;
   answered: AnsweredStyle;
   sound: boolean;
@@ -68,7 +67,6 @@ export const quizSettingsSchema: Schema<QuizSettings> = {
     timer: 'off',
     questionSeconds: 10,
     afterMiss: 'move',
-    hints: false,
     typing: 'Forgiving',
     answered: 'keep',
     sound: true,

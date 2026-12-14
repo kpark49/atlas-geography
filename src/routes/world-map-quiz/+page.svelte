@@ -6,7 +6,7 @@
   <title>World Map Quiz – Atlas</title>
   <meta
     name="description"
-    content="Click the country on the world map. A free, fast and customizable map quiz with a 3D globe, regions, difficulty levels and hints. No account needed."
+    content="Click the country on the world map. A free, fast and customizable map quiz with a 3D globe, regions, levels, timers and a type-the-name mode. No account needed."
   />
 </svelte:head>
 

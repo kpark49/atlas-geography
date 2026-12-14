@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COUNTRIES } from '#lib/countries.ts';
 import { FAME_RANKING } from './fame';
-import { answer, buildPool, isComplete, letterHint, nextQuestion, startRound, timeUp, type Guess, type QuizCountry, type RoundRules } from './quiz';
+import { answer, buildPool, isComplete, nextQuestion, startRound, timeUp, type Guess, type QuizCountry, type RoundRules } from './quiz';
 import { CONTINENTS, SUBREGIONS, inRegions } from './regions';
 
 const country = (index: number, name: string, id = name.slice(0, 3).toUpperCase(), playable = true): QuizCountry => ({
@@ -188,17 +188,5 @@ describe('re-ask', () => {
     expect(round.size).toBe(2);
     expect(round.reviewAsked).toBe(1);
     expect(isComplete(nextQuestion(round))).toBe(true);
-  });
-});
-
-describe('letterHint', () => {
-  it('shows the first letter and blanks for the rest', () => {
-    expect(letterHint('Peru')).toBe('P _ _ _');
-    expect(letterHint('New Zealand')).toBe('N _ _  _ _ _ _ _ _ _');
-  });
-
-  it('hides accented letters too', () => {
-    expect(letterHint('Côte d’Ivoire')).not.toMatch(/Ô|ô/);
-    expect(letterHint('São Tomé and Príncipe')).not.toMatch(/[ãéí]/i);
   });
 });

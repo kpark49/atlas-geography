@@ -205,12 +205,3 @@ function miss(round: RoundState, guess: Guess | null): { round: RoundState; resu
   const next = { ...round, marks, log, queue, size, answered: round.answered + 1, locked: true };
   return { round: next, result: { kind: 'miss', target, guess, review: false } };
 }
-
-/**
- * Hint text: the first letter, then a blank for every other letter. Spaces,
- * hyphens and apostrophes stay visible; accented letters are hidden too.
- */
-export function letterHint(name: string): string {
-  const [first, ...rest] = Array.from(name);
-  return (first + rest.map((ch) => (/\p{L}/u.test(ch) ? ' _' : ch)).join('')).toUpperCase();
-}

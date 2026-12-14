@@ -7,7 +7,6 @@
     answer,
     buildPool,
     isComplete,
-    letterHint,
     nextQuestion,
     startRound,
     timeUp,
@@ -55,7 +54,7 @@
   /** How long the text box flashes red after a wrong typed answer (ms). */
   const FLASH_MS = 450;
   /** Settings that apply at once; changing any other one restarts the round. */
-  const LIVE_SETTINGS: readonly (keyof QuizSettings)[] = ['view', 'hints', 'panels', 'panelsOpen', 'sound', 'answered'];
+  const LIVE_SETTINGS: readonly (keyof QuizSettings)[] = ['view', 'panels', 'panelsOpen', 'sound', 'answered'];
 
   let settings = $state<QuizSettings>(quizSettingsSchema.defaults());
   let stats = $state<QuizStats>(quizStatsSchema.defaults());
@@ -526,7 +525,6 @@
         <small>
           {round.number} / {round.size}
           {#if triesLeft < settings.attempts}· {triesLeft} {triesLeft === 1 ? 'try' : 'tries'} left{/if}
-          {#if settings.hints}· {letterHint(nameOf(round.target))} · {round.target.continent}{/if}
         </small>
       {/if}
     </div>
