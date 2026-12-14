@@ -39,7 +39,6 @@ export interface QuizSettings {
   typing: Typing;
   answered: AnsweredStyle;
   sound: boolean;
-  panels: boolean;
   /** Which island panels are expanded (Caribbean, Pacific). Empty means "use the screen-size default". */
   panelsOpen: boolean[];
 }
@@ -54,7 +53,7 @@ const oneOf = <T>(value: T, allowed: readonly T[], fallback: T): T => (allowed.i
 
 export const quizSettingsSchema: Schema<QuizSettings> = {
   key: 'quiz-settings',
-  version: 2,
+  version: 3,
   // A view the player chose is saved and kept; this only decides where a first visit starts.
   defaults: () => ({
     view: defaultView(),
@@ -67,19 +66,27 @@ export const quizSettingsSchema: Schema<QuizSettings> = {
     typing: 'Forgiving',
     answered: 'keep',
     sound: true,
-    panels: true,
     panelsOpen: [],
   }),
-  // Version 1 had one Region dropdown and Easy / Normal / Hard levels.
   migrate: (data, fromVersion) => {
-    if (fromVersion !== 1 || typeof data !== 'object' || data === null) return data;
-    const old = data as { region?: string; level?: string };
-    const levels: Record<string, Level> = { Easy: 'Top50', Normal: 'Top100', Hard: 'All' };
-    return {
-      ...data,
-      regions: !old.region || old.region === 'All' ? [...CONTINENTS] : [old.region],
-      level: levels[old.level ?? ''] ?? 'All',
-    };
+    if (typeof data !== 'object' || data === null) return data;
+    let next = data as Record<string, unknown>;
+    // Version 1 had one Region dropdown and Easy / Normal / Hard levels.
+    if (fromVersion === 1) {
+      const old = next as { region?: string; level?: string };
+      const levels: Record<string, Level> = { Easy: 'Top50', Normal: 'Top100', Hard: 'All' };
+      next = {
+        ...next,
+        regions: !old.region || old.region === 'All' ? [...CONTINENTS] : [old.region],
+        level: levels[old.level ?? ''] ?? 'All',
+      };
+    }
+    // Version 2's "Island panels: Hide" removed the panels; now hiding only closes them.
+    if (fromVersion <= 2) {
+      const { panels, ...rest } = next;
+      next = panels === false ? { ...rest, panelsOpen: [false, false] } : rest;
+    }
+    return next;
   },
   validate: (s) => ({
     ...s,

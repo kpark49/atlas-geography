@@ -60,7 +60,7 @@
   /** How long the text box flashes red after a wrong typed answer (ms). */
   const FLASH_MS = 450;
   /** Settings that apply at once; changing any other one restarts the round. */
-  const LIVE_SETTINGS: readonly (keyof QuizSettings)[] = ['view', 'panels', 'panelsOpen', 'sound', 'answered'];
+  const LIVE_SETTINGS: readonly (keyof QuizSettings)[] = ['view', 'panelsOpen', 'sound', 'answered'];
 
   let settings = $state<QuizSettings>(quizSettingsSchema.defaults());
   let stats = $state<QuizStats>(quizStatsSchema.defaults());
@@ -125,7 +125,7 @@
   const view = $derived<ViewMode>(phone.current && !globeFailed ? 'globe' : settings.view);
   const palette = $derived(PALETTES[theme]);
   const typing = $derived(settings.questionType === 'type');
-  const showPanels = $derived(status === 'ready' && settings.panels && view === 'map' && panels.length > 0);
+  const showPanels = $derived(status === 'ready' && view === 'map' && panels.length > 0);
   const ticker = $derived(round ? round.log.slice(0, TICKER_LINES) : []);
   const bottomInset = $derived(card ? card.offsetHeight + 20 : 10);
   const noRegions = $derived(countryListEmpty(settings.regions, settings.level));
@@ -401,10 +401,11 @@
 
   function changeSettings(patch: Partial<QuizSettings>): void {
     settings = { ...settings, ...patch };
+    if (patch.panelsOpen) panelsOpen = patch.panelsOpen;
     void store.save(quizSettingsSchema, settings);
     if (patch.answered === 'keep') faded = new Set();
     if (patch.answered === 'fade' && round) faded = new Set(round.marks.keys());
-    if (patch.view || 'panels' in patch) beginQuestionMap();
+    if (patch.view) beginQuestionMap();
     if (Object.keys(patch).some((key) => !LIVE_SETTINGS.includes(key as keyof QuizSettings))) restart();
   }
 
@@ -708,6 +709,7 @@
     {settings}
     {theme}
     globeOnly={phone.current && !globeFailed}
+    panelsShown={panelsOpen.some(Boolean)}
     onChange={changeSettings}
     onTheme={setTheme}
     onClose={settingsClosed}

@@ -34,9 +34,11 @@
     onReset: () => void;
     /** On phones the globe is the only view, so the Map section (view and island panels) is left out. */
     globeOnly?: boolean;
+    /** Whether any island panel is open now (they start open or closed by screen size). */
+    panelsShown: boolean;
   }
 
-  let { settings, theme, onChange, onTheme, onClose, onReset, globeOnly = false }: Props = $props();
+  let { settings, theme, onChange, onTheme, onClose, onReset, globeOnly = false, panelsShown }: Props = $props();
 
   let dialog: HTMLDialogElement;
 
@@ -183,11 +185,12 @@
                 title: 'Island panels',
                 help: 'Close-ups of the tiny Caribbean and Pacific countries.',
                 icon: 'islands',
-                current: settings.panels,
-                pick: set('panels'),
+                current: panelsShown,
+                // Hiding closes both panels; their Show buttons stay, to reopen either one.
+                pick: (shown: boolean) => onChange({ panelsOpen: [shown, shown] }),
                 choices: [
-                  { value: true, label: 'Show', help: 'Island panels in the corners', icon: 'panelOn' },
-                  { value: false, label: 'Hide', help: 'Just the dots on the map', icon: 'panelOff' },
+                  { value: true, label: 'Show', help: 'Close-ups open in the corners', icon: 'panelOn' },
+                  { value: false, label: 'Hide', help: 'Closed, with a Show button on each', icon: 'panelOff' },
                 ],
               },
             ],
