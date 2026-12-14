@@ -28,6 +28,12 @@ const ZOOM_EASING_MS = 70;
 /** Zoom levels at which the medium and full detail take over. */
 const MEDIUM_DETAIL_ZOOM = 2.6;
 const FULL_DETAIL_ZOOM = 6;
+/**
+ * The map opens a touch closer than the fitted view, around a point a little
+ * north of the map's middle (a fraction of its height), chosen by the owner.
+ */
+const START_ZOOM = 1.05;
+const START_FOCUS_Y = -0.01;
 /** Distance of the N/S/E/W markers from the map edge, in pixels. */
 export const MARKER_OFFSET = 16;
 
@@ -109,11 +115,15 @@ export class FlatMapView {
 
   private setView(scale: number, offsetX: number, offsetY: number): void {
     this.baseScale = scale;
-    this.zoom = this.targetZoom = 1;
+    this.zoom = this.targetZoom = START_ZOOM;
     this.anchor = null;
-    this.offsetX = offsetX;
-    this.offsetY = offsetY;
     this.moved = false;
+    // Zoom in around the focus point, keeping it where the fitted map's center was.
+    const screenX = offsetX + (this.map.width * scale) / 2;
+    const screenY = offsetY + (this.map.height * scale) / 2;
+    this.offsetX = screenX - (this.map.width / 2) * this.scale;
+    this.offsetY = screenY - this.map.height * (0.5 + START_FOCUS_Y) * this.scale;
+    this.clampPan();
   }
 
   private isClear(scale: number, offsetX: number, offsetY: number, avoid: readonly Rect[]): boolean {
