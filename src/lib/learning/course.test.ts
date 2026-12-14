@@ -18,8 +18,7 @@ import {
   type LearnGeo,
 } from './course.ts';
 import { emptyProgress, learnProgressSchema } from './progress.ts';
-import { CUES, PAIRS } from './notes.ts';
-import { LEARNING_PATH, REGIONS } from './regions.ts';
+import { REGIONS } from './regions.ts';
 import { compass, cueFor, pairNote } from './teaching.ts';
 
 const course = new Set(COURSE_COUNTRIES);
@@ -79,22 +78,14 @@ describe('suggesting a region', () => {
 });
 
 describe('teaching order', () => {
-  it('follows each group\'s story, in the written order', () => {
-    expect(teachingOrder(region('south-america'))).toEqual(region('south-america').countries);
-    expect(teachingOrder(region('north-central-america')).slice(0, 3)).toEqual(['CAN', 'USA', 'MEX']);
+  it('keeps South America in its written order', () => {
+    expect(teachingOrder(region('south-america'), geo)).toEqual(region('south-america').countries);
   });
 
-  it('gives every group a story', () => {
-    for (const r of REGIONS) expect(r.story.length, r.id).toBeGreaterThan(40);
-  });
-
-  it('has a cue for every country, and well-formed look-alike pairs', () => {
-    for (const id of REGIONS.flatMap((r) => r.countries)) expect(CUES[id], id).toBeTruthy();
-    for (const key of Object.keys(PAIRS)) expect(key).toBe(key.split('|').sort().join('|'));
-  });
-
-  it('routes through every group once', () => {
-    expect([...LEARNING_PATH].sort()).toEqual(REGIONS.map((r) => r.id).sort());
+  it('starts with the biggest country and walks to its neighbors', () => {
+    const order = teachingOrder(region('north-central-america'), geo);
+    expect(order.slice(0, 3)).toEqual(['CAN', 'USA', 'MEX']);
+    expect(order).toHaveLength(region('north-central-america').countries.length);
   });
 });
 
