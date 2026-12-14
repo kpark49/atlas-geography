@@ -118,7 +118,12 @@
   const ticker = $derived(round ? round.log.slice(0, TICKER_LINES) : []);
   const bottomInset = $derived(card ? card.offsetHeight + 20 : 10);
   const noRegions = $derived(countryListEmpty(settings.regions, settings.level));
-  const asking = $derived(round !== null && !isComplete(round));
+  /**
+   * With the timer on, a new round waits for Begin: no question shows and the
+   * clock doesn't run until the player is ready.
+   */
+  let waiting = $state(false);
+  const asking = $derived(round !== null && !isComplete(round) && !waiting);
   const triesLeft = $derived(round ? settings.attempts - round.wrongTries : 0);
   const bestTime = $derived(stats.bestTimes[bestTimeKey(settings)] ?? null);
   /** What the map shows: answered marks (minus faded ones), and the country to name. */
@@ -183,6 +188,7 @@
     roundTime = null;
     newBestTime = false;
     stage?.clearRipples();
+    waiting = false;
     if (noRegions) {
       // Nothing to ask until some countries are picked.
       round = null;
@@ -192,6 +198,19 @@
     }
     const pool = only ?? buildPool(quizCountries, settings.regions, settings.level);
     round = startRound(pool, stats.bestStreak, rules());
+    if (settings.timer === 'round') {
+      waiting = true;
+      stage?.setBeacon(null);
+      return;
+    }
+    roundStartedAt = performance.now();
+    beginQuestion();
+  }
+
+  /** Start a timed round: show the first question and start the clock. */
+  function begin(): void {
+    if (!waiting) return;
+    waiting = false;
     roundStartedAt = performance.now();
     beginQuestion();
   }
@@ -278,7 +297,7 @@
 
   /** Apply an answer to the round. `at` is where the player clicked, if they did. */
   function submit(guess: Guess, at: RippleAnchor | null): void {
-    if (!round || !stage || isComplete(round) || round.locked) return;
+    if (!round || !stage || waiting || isComplete(round) || round.locked) return;
     show(answer(round, guess), at);
   }
 
@@ -392,7 +411,7 @@
 
   /** Re-aim the target ring after the view or panels change. */
   function beginQuestionMap(): void {
-    if (!typing || !round?.target) return;
+    if (!typing || waiting || !round?.target) return;
     const index = round.target.index;
     void tick().then(() => {
       stage?.setBeacon(index, [() => (showPanels ? (panelsView?.dotOnScreen(index) ?? null) : null)]);
@@ -543,8 +562,11 @@
 
 <svelte:window
   onkeydown={(e) => {
-    // Escape hides the results, unless a window (such as Settings) is open over them.
-    if (e.key === 'Escape' && resultsShown && !document.querySelector('dialog[open]')) resultsPanel.close();
+    // Escape hides the results and Enter begins a timed round, unless a window (such as Settings) is open.
+    if (document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape' && resultsShown) resultsPanel.close();
+    // A focused button or field keeps its own Enter.
+    if (e.key === 'Enter' && waiting && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement)) begin();
   }}
 />
 
@@ -573,6 +595,8 @@
         <small>No countries</small>
         <strong class="ask">Nothing to ask</strong>
         <small>Pick more countries in Settings</small>
+      {:else if waiting}
+        <!-- Blank until the player presses Begin. -->
       {:else if isComplete(round)}
         <!-- The scorecard has the figures; this only brings it back. -->
         {#if !resultsShown}
@@ -630,11 +654,13 @@
     streak={round?.streak ?? 0}
     best={Math.max(stats.bestStreak, round?.best ?? 0)}
     time={settings.timer === 'round' && round
-      ? formatTime(roundTime ?? Math.max(0, now - roundStartedAt))
+      ? formatTime(roundTime ?? (waiting ? 0 : Math.max(0, now - roundStartedAt)))
       : null}
     bestTime={settings.timer === 'round' && bestTime !== null ? formatTime(bestTime) : null}
     onSettings={openSettings}
     onRestart={() => restart()}
+    ready={waiting}
+    onBegin={begin}
   >
     <ResultsPanel
       bind:this={resultsPanel}

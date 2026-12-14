@@ -16,9 +16,12 @@
     element?: HTMLElement;
     onSettings: () => void;
     onRestart: () => void;
+    /** A timed round waiting to start: the button reads Begin instead of Restart round. */
+    ready?: boolean;
+    onBegin?: () => void;
   }
 
-  let { children, score, streak, best, time = null, bestTime = null, element = $bindable(), onSettings, onRestart }: Props = $props();
+  let { children, score, streak, best, time = null, bestTime = null, element = $bindable(), onSettings, onRestart, ready = false, onBegin }: Props = $props();
 </script>
 
 <section class="card" bind:this={element} aria-label="Quiz">
@@ -51,7 +54,11 @@
         </div>
       {/if}
     </dl>
-    <button class="btn wide" onclick={onRestart}>Restart round</button>
+    {#if ready}
+      <button class="btn wide begin" onclick={onBegin}>Begin</button>
+    {:else}
+      <button class="btn wide" onclick={onRestart}>Restart round</button>
+    {/if}
   </div>
 </section>
 
@@ -129,6 +136,16 @@
   }
   .wide {
     width: 100%;
+  }
+  /* The one thing to press before a timed round. */
+  .begin {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--surface);
+  }
+  .begin:hover {
+    border-color: var(--sky);
+    background: var(--sky);
   }
   @media (max-width: 900px) {
     .card {
