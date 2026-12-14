@@ -75,6 +75,8 @@ export class MapStage {
   /** Countries drawn with a clickable dot on the flat map, and on the globe (which adds the panels' islands). */
   private readonly dotIndexes: number[];
   private readonly globeDotIndexes: number[];
+  /** Island-panel countries that also get a dot on the flat map, because their panel is closed or hidden. */
+  private islandDots = new Set<number>();
 
   constructor(elements: StageElements, map: MapData, palette: MapPalette, callbacks: StageCallbacks) {
     this.elements = elements;
@@ -249,6 +251,15 @@ export class MapStage {
   setPalette(palette: MapPalette): void {
     this.palette = palette;
     this.globe?.setPalette(palette);
+    this.invalidate();
+  }
+
+  /**
+   * Which island-panel countries get a dot on the flat map: those whose panel
+   * is closed or turned off. (The globe always shows them.)
+   */
+  setIslandDots(indexes: readonly number[]): void {
+    this.islandDots = new Set(indexes);
     this.invalidate();
   }
 
@@ -433,6 +444,11 @@ export class MapStage {
       const [x, y] = this.flat.toScreen(this.map.countries[index].dot![0], this.map.countries[index].dot![1]);
       points.push({ index, x, y });
     }
+    // Islands whose panel is closed sit on their label point.
+    for (const index of this.islandDots) {
+      const [x, y] = this.flat.toScreen(...this.map.countries[index].label);
+      points.push({ index, x, y });
+    }
     return points;
   }
 
@@ -440,7 +456,7 @@ export class MapStage {
     const points: SnapPoint[] = [];
     this.map.countries.forEach((country, index) => {
       // Countries with a dot are picked by the dot alone.
-      if (country.dot || (projectGlobe && country.globeDot)) return;
+      if (country.dot || (country.globeDot && (projectGlobe || this.islandDots.has(index)))) return;
       for (const [mapX, mapY, lon, lat] of country.snap ?? []) {
         if (projectGlobe) {
           const p = projectGlobe(lon, lat);

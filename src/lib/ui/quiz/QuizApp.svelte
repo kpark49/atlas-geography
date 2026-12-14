@@ -450,6 +450,12 @@
     stage?.setExternalHover(panelHover);
   });
 
+  // On the flat map, a closed or hidden island panel hands its countries back to the map as dots.
+  $effect(() => {
+    const dotted = panels.flatMap((panel, i) => (showPanels && panelsOpen[i] ? [] : panel.dots.map((dot) => dot.index)));
+    stage?.setIslandDots(dotted);
+  });
+
   $effect(() => {
     // Read the marks first, so this re-runs when they change even before the map exists.
     const marks = displayMarks;
