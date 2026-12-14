@@ -215,7 +215,7 @@ export function markAnswer(p: LearnProgress, id: string, answer: Answer, now: nu
 /* ---------- revisiting finished regions ---------- */
 
 /** While learning a region, every this many questions one comes from a finished region of the same continent. */
-export const REVISIT_EVERY = 5;
+export const REVISIT_EVERY = 10;
 
 /** The countries of a continent's finished regions, other than `region`: what revisits draw on. */
 export function finishedAround(p: LearnProgress, region: LearnRegion): string[] {
