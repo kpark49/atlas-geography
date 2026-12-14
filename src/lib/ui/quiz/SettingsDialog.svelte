@@ -208,7 +208,7 @@
     border: 1px solid var(--ink);
     background: var(--surface);
     color: var(--ink);
-    width: min(640px, calc(100vw - 24px));
+    width: min(520px, calc(100vw - 24px));
     max-width: none;
     max-height: calc(100dvh - 32px);
   }
@@ -235,14 +235,6 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 14px 16px 6px;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 28px;
-    align-items: start;
-  }
-  /* Quiz set spans both columns (the region chips need the width). */
-  .group:first-child {
-    grid-column: 1 / -1;
   }
   .group {
     margin-bottom: 8px;
@@ -255,11 +247,6 @@
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--border);
-  }
-  @media (max-width: 600px) {
-    .body {
-      grid-template-columns: 1fr;
-    }
   }
   .row {
     display: flex;
