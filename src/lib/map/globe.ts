@@ -48,8 +48,14 @@ export interface ScreenPoint {
 
 const FIELD_OF_VIEW = 30;
 const HALF_FOV = (FIELD_OF_VIEW / 2) * (Math.PI / 180);
-/** The globe sits this many pixels below the screen center, leaving room for the header. */
+/**
+ * How far below the screen center the globe sits, leaving room for the header.
+ * Phones (the same sizes as the quiz's globe-only rule) have the quiz card
+ * along the bottom, so there the globe sits a little above center instead.
+ */
 const VERTICAL_OFFSET = 50;
+const PHONE_VERTICAL_OFFSET = -20;
+const PHONE_QUERY = '(max-width: 640px), (max-height: 500px)';
 const MIN_DISTANCE = 2.2;
 const MAX_DISTANCE = 9;
 /** Camera distance change per pixel of wheel delta: about ×1.18 per notch, which feels like the flat map's ×1.3. */
@@ -85,6 +91,8 @@ export class GlobeView {
   private readonly hoverTexture: CanvasTexture;
   private readonly raycaster = new Raycaster();
 
+  /** Pixels below the screen center (see VERTICAL_OFFSET); set on each resize. */
+  private offset = VERTICAL_OFFSET;
   private width = 1;
   private height = 1;
   private longitude = -20;
@@ -241,6 +249,7 @@ export class GlobeView {
   /* ---------- camera ---------- */
 
   resize(width: number, height: number, dpr: number): void {
+    this.offset = window.matchMedia(PHONE_QUERY).matches ? PHONE_VERTICAL_OFFSET : VERTICAL_OFFSET;
     this.width = width;
     this.height = height;
     this.dpr = dpr;
@@ -249,7 +258,7 @@ export class GlobeView {
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
-    this.camera.setViewOffset(width, height, 0, -VERTICAL_OFFSET, width, height);
+    this.camera.setViewOffset(width, height, 0, -this.offset, width, height);
     this.camera.updateProjectionMatrix();
   }
 
@@ -344,7 +353,7 @@ export class GlobeView {
     this.sphere.localToWorld(north);
     north.project(this.camera);
     let dx = (north.x * this.width) / 2;
-    let dy = (-north.y * this.height) / 2 - VERTICAL_OFFSET;
+    let dy = (-north.y * this.height) / 2 - this.offset;
     const length = Math.hypot(dx, dy);
     if (length < 1) {
       dx = 0;
@@ -355,7 +364,7 @@ export class GlobeView {
     }
     const r = this.screenRadius() + 16;
     const cx = this.width / 2;
-    const cy = this.height / 2 + VERTICAL_OFFSET;
+    const cy = this.height / 2 + this.offset;
     return {
       N: { x: cx + dx * r, y: cy + dy * r },
       S: { x: cx - dx * r, y: cy - dy * r },
