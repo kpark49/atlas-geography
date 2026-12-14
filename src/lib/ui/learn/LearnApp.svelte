@@ -180,6 +180,27 @@
     fly({ x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh }, 0.34);
   }
 
+  /**
+   * The opening world view on wide screens: zoom (1 = the whole course fits)
+   * and shift (fractions of the free area; + moves the map right, down).
+   * Phones keep the plain fit, which their narrow screen needs.
+   */
+  const WORLD_VIEW = { zoom: 1.22, x: 0.2, y: -0.05 };
+  const PHONE_WORLD_VIEW = { zoom: 1, x: 0, y: 0 };
+
+  /** Fly to whatever the hub is showing. */
+  function flyHub(duration = 900): void {
+    if (selected || continent) return fly(hubBox(), selected ? 0.9 : 0.92, duration);
+    const box = boxOf(COURSE_COUNTRIES);
+    const r = room();
+    const worldView = narrow() ? PHONE_WORLD_VIEW : WORLD_VIEW;
+    // A screen shift becomes a map shift at the scale the view will end up at.
+    const k = scaleFor(box, 0.92 * worldView.zoom);
+    const dx = (worldView.x * (r.x1 - r.x0)) / k;
+    const dy = (worldView.y * (r.y1 - r.y0)) / k;
+    fly({ x0: box.x0 - dx, x1: box.x1 - dx, y0: box.y0 - dy, y1: box.y1 - dy }, 0.92 * worldView.zoom, duration);
+  }
+
   const hubBox = () =>
     selected ? boxOf(REGION_BY_ID.get(selected)!.countries) : continent ? boxOf(continentCountries(continent)) : boxOf(COURSE_COUNTRIES);
 
@@ -291,7 +312,7 @@
     }
     hubText();
     hubButtons();
-    void tick().then(() => fly(hubBox(), selected ? 0.9 : 0.92));
+    void tick().then(() => flyHub());
   }
 
   function countsText(counts: number[]): string[] {
@@ -849,7 +870,7 @@
         }
         showHub();
         // Start on the world, then let the hub settle on its view.
-        fly(boxOf(COURSE_COUNTRIES), 0.92, 0);
+        flyHub(0);
       } catch (error) {
         status = 'error';
         errorMessage = error instanceof Error ? error.message : String(error);
@@ -863,7 +884,7 @@
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         if (!stage) return;
-        if (mode === 'hub') fly(hubBox(), selected ? 0.9 : 0.92, 0);
+        if (mode === 'hub') flyHub(0);
         else whole(0);
       }, 150);
     };
