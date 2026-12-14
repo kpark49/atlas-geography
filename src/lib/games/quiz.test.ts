@@ -20,11 +20,12 @@ const pick = (c: QuizCountry): Guess => ({ kind: 'country', country: c });
 const rules = (patch: Partial<RoundRules> = {}): RoundRules => ({ attempts: 1, reask: false, nameOf: (c) => c.name, ...patch });
 
 describe('buildPool', () => {
-  it('filters by level using the fame ranking', () => {
+  it('asks the best-known 50 or 100 from anywhere, ignoring regions', () => {
     const all = COUNTRIES.map((c) => ({ ...c, area: 1 }));
-    expect(buildPool(all, CONTINENTS, 'Top50')).toHaveLength(50);
-    expect(buildPool(all, CONTINENTS, 'Top100')).toHaveLength(100);
+    expect(buildPool(all, [], 'Top50')).toHaveLength(50);
+    expect(buildPool(all, ['Africa'], 'Top100')).toHaveLength(100);
     expect(buildPool(all, CONTINENTS, 'All')).toHaveLength(197);
+    expect(buildPool(all, ['Africa'], 'All')).toHaveLength(54);
   });
 
   it('never includes territories, and nothing without a region', () => {

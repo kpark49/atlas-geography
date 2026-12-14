@@ -5,12 +5,12 @@
    * are made; the round restarts for those that change what is asked.
    */
   import { COUNTRIES, type Continent } from '#lib/countries.ts';
-  import { inLevel } from '#lib/games/fame.ts';
+  import { LEVEL_SIZE, type Level } from '#lib/games/fame.ts';
+  import { inCountryList } from '#lib/games/quiz.ts';
   import {
     CONTINENTS,
     REGION_TREE,
     continentTick,
-    inRegions,
     partTicked,
     regionCountries,
     regionSize,
@@ -159,21 +159,7 @@
     return [
       {
         title: 'Countries',
-        settings: [
-          {
-            id: 'level',
-            title: 'Level',
-            help: 'How many countries, starting with the best known.',
-            icon: 'level',
-            current: settings.level,
-            pick: set('level'),
-            choices: [
-              { value: 'Top50', label: '50', help: 'The 50 best-known countries', icon: 'fifty' },
-              { value: 'Top100', label: '100', help: 'The 100 best-known countries', icon: 'hundred' },
-              { value: 'All', label: 'All', help: 'All 197 countries', icon: 'all' },
-            ],
-          },
-        ],
+        settings: [],
       },
       { title: 'Answering', settings: answering },
       {
@@ -237,9 +223,17 @@
   /* ---------- regions ---------- */
 
   const regions = $derived(settings.regions);
-  const askedCount = $derived(
-    COUNTRIES.filter((c) => c.playable && inRegions(c, regions) && inLevel(c.id, settings.level)).length,
-  );
+  const askedCount = $derived(COUNTRIES.filter((c) => inCountryList(c, regions, settings.level)).length);
+
+  /** Ticking any region switches off a best-known list; the two never combine. */
+  function pickRegions(next: RegionChip[]): void {
+    onChange({ regions: next, level: 'All' });
+  }
+
+  /** Ticking a best-known list switches off every region; unticking it leaves nothing picked. */
+  function pickTop(level: Exclude<Level, 'All'>): void {
+    onChange({ level: settings.level === level ? 'All' : level, regions: [] });
+  }
 
   const TOTAL = COUNTRIES.filter((c) => c.playable).length;
 
@@ -262,7 +256,7 @@
 
   function pickContinent(continent: Continent): void {
     const before = continentTick(regions, continent);
-    onChange({ regions: toggleContinent(regions, continent) });
+    pickRegions(toggleContinent(regions, continent));
     // Ticking a continent opens it, so its smaller regions can be narrowed down.
     const hasParts = REGION_TREE.find((n) => n.continent === continent)!.parts.length > 0;
     if (before !== 'all' && hasParts && !expandedSet.has(continent)) flip(continent);
@@ -321,19 +315,33 @@
                 <span class="badge"><Icon name="regions" /></span>
                 <div class="grow">
                   <div class="title">
-                    Regions
+                    Country list
                     <span class="count">{askedCount} {askedCount === 1 ? 'country' : 'countries'}</span>
                   </div>
-                  <p class="help">Tick a continent, then untick any parts of it you want to leave out.</p>
+                  <p class="help">Pick the best-known countries, or choose regions.</p>
                 </div>
-                <button class="link" onclick={() => onChange({ regions: [] })}>Clear</button>
+                <button class="link" onclick={() => onChange({ regions: [], level: 'All' })}>Clear</button>
               </div>
               <ul class="tree">
+                <li class="group-label">Best known</li>
+                {#each ['Top50', 'Top100'] as const as level (level)}
+                  <li class="node" class:on={settings.level === level}>
+                    <div class="line">
+                      <label class="check">
+                        {@render checkbox(settings.level === level, false, () => pickTop(level))}
+                        <span class="name">Top {LEVEL_SIZE[level]}</span>
+                      </label>
+                      <span class="num">{LEVEL_SIZE[level]}</span>
+                      <span></span>
+                    </div>
+                  </li>
+                {/each}
+                <li class="group-label">Regions</li>
                 <li class="node all-node" class:on={allTick !== 'none'}>
                   <div class="line">
                     <label class="check">
                       {@render checkbox(allTick === 'all', allTick === 'some', () =>
-                        onChange({ regions: allTick === 'all' ? [] : [...CONTINENTS] }),
+                        pickRegions(allTick === 'all' ? [] : [...CONTINENTS]),
                       )}
                       <span class="name">All</span>
                     </label>
@@ -370,7 +378,7 @@
                         {#each node.parts as part (part)}
                           <li class="line part">
                             <label class="check" title={regionCountries(part).join(', ')}>
-                              {@render checkbox(partTicked(regions, part), false, () => onChange({ regions: togglePart(regions, part) }))}
+                              {@render checkbox(partTicked(regions, part), false, () => pickRegions(togglePart(regions, part)))}
                               <span class="name">
                                 {part}
                                 {#if part.startsWith('Rest of')}<span class="rest">{preview(part)}</span>{/if}
@@ -598,6 +606,20 @@
     border: 1px solid var(--divider);
   }
   .node + .node {
+    border-top: 1px solid var(--divider);
+  }
+  /* "Best known" and "Regions": small headings inside the list. */
+  .group-label {
+    padding: 10px 12px 4px;
+    font: 400 9px var(--mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--border);
+  }
+  .node + .group-label {
+    border-top: 1px solid var(--border);
+  }
+  .group-label + .node {
     border-top: 1px solid var(--divider);
   }
   /* The All box sits above the continents, set off by a heavier rule. */

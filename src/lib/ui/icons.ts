@@ -5,7 +5,6 @@
 export const ICONS = {
   // Settings
   regions: 'M2 5l5-2 6 2 5-2v12l-5 2-6-2-5 2zM7 3v12M13 5v12',
-  level: 'M3 16h3v-4H3zM8.5 16h3V8h-3zM14 16h3V4h-3z',
   question: 'M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM7.5 7.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5v.7M10 14.5v.1',
   typing: 'M4 4h12M10 4v12M7 16h6',
   answered: 'M3 10.5l4 4 10-10',
@@ -18,9 +17,6 @@ export const ICONS = {
   sound: 'M3 7.5h3l4-3.5v12l-4-3.5H3zM13.5 7c1.3 1.6 1.3 4.4 0 6M15.8 4.8c2.6 3 2.6 7.4 0 10.4',
 
   // Choices
-  fifty: 'M2.5 16h3v-5h-3z',
-  hundred: 'M2.5 16h3v-5h-3zM8.5 16h3V8h-3z',
-  all: 'M2.5 16h3v-5h-3zM8.5 16h3V8h-3zM14.5 16h3V4h-3z',
   pointer: 'M5 2.5l10 7.5-4.5 1 2.5 5.5-2.2 1-2.5-5.5L5 15.5z',
   keyboard: 'M2 5h16v10H2zM5 8h1M8 8h1M11 8h1M14 8h1M6 11.5h8',
   exact: 'M4 7.5h12M4 12.5h12',

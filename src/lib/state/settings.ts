@@ -84,7 +84,8 @@ export const quizSettingsSchema: Schema<QuizSettings> = {
   validate: (s) => ({
     ...s,
     view: oneOf(s.view, ['map', 'globe'], 'map'),
-    regions: normalizeRegions(s.regions),
+    // The best-known lists and regions are one choice: a Top 50 or Top 100 list has no regions.
+    regions: oneOf(s.level, LEVELS, 'All') === 'All' ? normalizeRegions(s.regions) : [],
     level: oneOf(s.level, LEVELS, 'All'),
     questionType: oneOf(s.questionType, ['click', 'type'], 'click'),
     attempts: oneOf(s.attempts, ATTEMPTS, 1),

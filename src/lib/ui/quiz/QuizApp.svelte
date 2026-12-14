@@ -6,6 +6,7 @@
   import {
     answer,
     buildPool,
+    countryListEmpty,
     isComplete,
     nextQuestion,
     startRound,
@@ -104,7 +105,7 @@
   const showPanels = $derived(status === 'ready' && settings.panels && settings.view === 'map' && panels.length > 0);
   const ticker = $derived(round ? round.log.slice(0, TICKER_LINES) : []);
   const bottomInset = $derived(card ? card.offsetHeight + 20 : 10);
-  const noRegions = $derived(settings.regions.length === 0);
+  const noRegions = $derived(countryListEmpty(settings.regions, settings.level));
   const asking = $derived(round !== null && !isComplete(round));
   const triesLeft = $derived(round ? settings.attempts - round.wrongTries : 0);
   const bestTime = $derived(stats.bestTimes[bestTimeKey(settings)] ?? null);
@@ -166,7 +167,7 @@
     newBestTime = false;
     stage?.clearRipples();
     if (noRegions) {
-      // Nothing to ask until a region is picked.
+      // Nothing to ask until some countries are picked.
       round = null;
       stage?.setMarks(new Map());
       stage?.setBeacon(null);
@@ -485,12 +486,12 @@
       {:else if status === 'loading'}
         <small>Loading atlas…</small>
       {:else if noRegions}
-        <small>No regions selected</small>
-        <strong class="ask">Pick at least one region</strong>
+        <small>No countries selected</small>
+        <strong class="ask">Pick some countries</strong>
       {:else if !round || round.size === 0}
         <small>No countries</small>
         <strong class="ask">Nothing to ask</strong>
-        <small>Pick more regions or a bigger level</small>
+        <small>Pick more countries in Settings</small>
       {:else if isComplete(round)}
         <small>Round complete</small>
         <strong>{round.correct} / {round.answered}</strong>

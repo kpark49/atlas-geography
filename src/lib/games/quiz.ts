@@ -68,8 +68,26 @@ export interface RoundState {
 
 export const DEFAULT_RULES: RoundRules = { attempts: 1, reask: false, nameOf: (c) => c.name };
 
+/**
+ * The country list: the 50 or 100 best-known countries from anywhere, or
+ * (with level All) the chosen regions. The two never combine.
+ */
+export function inCountryList(
+  country: { id: string; continent: Continent | null; playable: boolean },
+  regions: readonly RegionChip[],
+  level: Level,
+): boolean {
+  if (!country.playable) return false;
+  return level === 'All' ? inRegions(country, regions) : inLevel(country.id, level);
+}
+
+/** Nothing picked: no best-known list and no regions. */
+export function countryListEmpty(regions: readonly RegionChip[], level: Level): boolean {
+  return level === 'All' && regions.length === 0;
+}
+
 export function buildPool(countries: readonly QuizCountry[], regions: readonly RegionChip[], level: Level): QuizCountry[] {
-  return countries.filter((c) => c.playable && inRegions(c, regions) && inLevel(c.id, level));
+  return countries.filter((c) => inCountryList(c, regions, level));
 }
 
 export function shuffle<T>(items: readonly T[], random: () => number = Math.random): T[] {
