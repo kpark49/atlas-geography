@@ -322,6 +322,21 @@
     if (Object.keys(patch).some((key) => !LIVE_SETTINGS.includes(key as keyof QuizSettings))) restart();
   }
 
+  /**
+   * Every setting back to its default: all countries, clicking, one try, no
+   * timer, and the theme following the device. Which island panels are open
+   * is left alone. Only what actually changes is applied, so the round
+   * restarts only if it needs to.
+   */
+  function resetSettings(): void {
+    const defaults: QuizSettings = { ...quizSettingsSchema.defaults(), panelsOpen: settings.panelsOpen };
+    const patch = Object.fromEntries(
+      Object.entries(defaults).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(settings[key as keyof QuizSettings])),
+    ) as Partial<QuizSettings>;
+    if (Object.keys(patch).length) changeSettings(patch);
+    if (themeChoice !== 'auto') setTheme('auto');
+  }
+
   /** Re-aim the target ring after the view or panels change. */
   function beginQuestionMap(): void {
     if (!typing || !round?.target) return;
@@ -572,6 +587,7 @@
     onChange={changeSettings}
     onTheme={setTheme}
     onClose={settingsClosed}
+    onReset={resetSettings}
   />
 
   {#if showPanels}

@@ -30,9 +30,11 @@
     onChange: (patch: Partial<QuizSettings>) => void;
     onTheme: (choice: ThemeChoice) => void;
     onClose: () => void;
+    /** Puts every setting back to its default. */
+    onReset: () => void;
   }
 
-  let { settings, theme, onChange, onTheme, onClose }: Props = $props();
+  let { settings, theme, onChange, onTheme, onClose, onReset }: Props = $props();
 
   let dialog: HTMLDialogElement;
 
@@ -302,7 +304,13 @@
   <div class="window">
     <header class="head">
       <h2 id="settings-title">Settings</h2>
-      <button class="btn" onclick={() => dialog.close()}>Done</button>
+      <div class="head-actions">
+        <button class="btn quiet" title="All countries, click, one try, no timer" onclick={onReset}>
+          <Icon name="again" size={14} />
+          Reset<span class="long">&nbsp;to defaults</span>
+        </button>
+        <button class="btn" onclick={() => dialog.close()}>Done</button>
+      </div>
     </header>
     <div class="body">
       {#each sections as section, i (section.title)}
@@ -458,6 +466,25 @@
   h2 {
     margin: 0;
     font: 500 24px var(--serif);
+  }
+  .head-actions {
+    display: flex;
+    gap: 8px;
+  }
+  /* Secondary to Done: no border until hovered. */
+  .btn.quiet {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-color: transparent;
+    color: var(--dim);
+  }
+  .btn.quiet {
+    white-space: nowrap;
+  }
+  .btn.quiet:hover {
+    border-color: var(--border);
+    color: var(--ink);
   }
   .body {
     overflow-y: auto;
@@ -763,7 +790,8 @@
       gap: 12px;
       padding: 9px 12px;
     }
-    .parts-note {
+    .parts-note,
+    .long {
       display: none;
     }
   }
