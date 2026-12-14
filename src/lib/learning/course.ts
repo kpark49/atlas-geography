@@ -10,7 +10,7 @@
  * further apart each time it is right. Once every country is solid, a final
  * check completes the region.
  */
-import { ACROSS_WATER, FIXED_ORDER, LEARNING_PATH, REGIONS, type LearnContinent, type LearnRegion } from './regions.ts';
+import { ACROSS_WATER, LEARNING_PATH, REGIONS, type LearnContinent, type LearnRegion } from './regions.ts';
 import type { CountryRecord, LearnProgress, Level, RegionRecord } from './progress.ts';
 
 /** The map facts the course needs about each country. */
@@ -116,34 +116,8 @@ export function suggestRegion(p: LearnProgress, near: Map<string, Set<string>>, 
   return open.reduce((best, r) => (score(r) < score(best) ? r : best));
 }
 
-/**
- * The order a region's countries are taught in: the biggest first, then
- * neighbor to neighbor (the biggest available each time); islands join by
- * whatever is nearest.
- */
-export function teachingOrder(region: LearnRegion, geo: LearnGeo): string[] {
-  if (FIXED_ORDER.has(region.id)) return [...region.countries];
-  const left = new Set(region.countries);
-  const bigger = (a: string, b: string) => (geo.area(b) > geo.area(a) ? b : a);
-  const distance = (a: string, b: string) => Math.hypot(geo.center(a)[0] - geo.center(b)[0], geo.center(a)[1] - geo.center(b)[1]);
-  let current = region.countries.reduce(bigger);
-  const order = [current];
-  left.delete(current);
-  while (left.size) {
-    const remaining = [...left];
-    const touching = remaining.filter((id) => geo.neighbors(current).includes(id));
-    const touchingAny = remaining.filter((id) => order.some((o) => geo.neighbors(o).includes(id)));
-    const next = touching.length
-      ? touching.reduce(bigger)
-      : touchingAny.length
-        ? touchingAny.reduce(bigger)
-        : remaining.reduce((a, b) => (distance(b, current) < distance(a, current) ? b : a));
-    order.push(next);
-    left.delete(next);
-    current = next;
-  }
-  return order;
-}
+/** The order a region's countries are taught in: the order its memory story names them. */
+export const teachingOrder = (region: LearnRegion): string[] => [...region.countries];
 
 /* ---------- the practice loop ---------- */
 

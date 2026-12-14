@@ -355,10 +355,11 @@
     hovered = null;
     mode = 'lesson';
     progress.current = regionId;
-    const order = teachingOrder(region, geo);
+    const order = teachingOrder(region);
     lesson = { region, name: region.name, order, pass: passMark(order.length), continent: region.continent };
     scopeLesson();
     sinceRevisit = 0;
+    storyTold = false;
     save();
     paint();
     whole();
@@ -495,7 +496,8 @@
     if (contrast) progress.contrast = null;
     save();
     const kind = questionFor(levelOf(progress, id));
-    if (kind === 'meet') meetCountry(id);
+    if (kind === 'meet' && region && !storyTold && !revisit) tellStory(region, () => meetCountry(id));
+    else if (kind === 'meet') meetCountry(id);
     else if (kind === 'pick') pickOne(id, contrast);
     else if (kind === 'find') findIt(id);
     else typeIt(id);
@@ -509,6 +511,17 @@
   }
   /** Shown once: mixed questions feel harder, and that is why they work. */
   let mixedNote = $state(false);
+
+  /** Once per visit, before the first new country: the group's memory story, which every cue builds on. */
+  let storyTold = false;
+  function tellStory(region: LearnRegion, then: () => void): void {
+    storyTold = true;
+    paint();
+    whole();
+    label(region.countries);
+    say(`Learn · ${region.name}`, 'The story', region.story);
+    buttons = [{ label: 'Start', run: then, primary: true }];
+  }
 
   function meetCountry(id: string): void {
     paint({ [id]: 'target' });
