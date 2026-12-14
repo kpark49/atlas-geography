@@ -98,7 +98,6 @@
   let globeCanvas: HTMLCanvasElement;
   let effectsCanvas: HTMLCanvasElement;
   let inputLayer: HTMLDivElement;
-  const markers: Record<'N' | 'S' | 'E' | 'W', HTMLElement> = {} as never;
   let stage: MapStage | null = null;
   let map: MapData;
   let learnMap: LearnMap;
@@ -198,19 +197,23 @@
     if (!stage) return;
     const marks = new Map<number, Mark>();
     const pool = new Set(lesson?.order ?? []);
+    // With a continent open, the rest of the world fades nearly into the ocean.
+    const faded = new Set<number>();
     for (const country of COUNTRIES) {
+      if (mode === 'hub' && continent && country.continent !== continent) faded.add(country.index);
       const id = country.id;
       if (!inCourse.has(id)) {
         marks.set(country.index, 'faint');
         continue;
       }
       if (mode === 'hub') {
-        const mark = continent && REGION_OF.get(id)!.continent !== continent ? 'faint' : STATUS_MARKS[levelOf(progress, id)];
+        const mark = STATUS_MARKS[levelOf(progress, id)];
         if (mark) marks.set(country.index, mark);
       } else if (answers[id]) marks.set(country.index, answers[id]);
       else if (!pool.has(id)) marks.set(country.index, 'faint');
     }
     stage.setMarks(marks);
+    stage.setFaded(faded);
     // Small countries get a dot only while their own region is being learned.
     const dotted = new Set(lesson?.order.map(indexOf) ?? []);
     stage.setDotsShown((index) => dotted.has(index));
@@ -831,11 +834,12 @@
         learnMap = learn;
         matcher = new NameMatcher(COUNTRIES.filter((c) => c.playable));
         near = regionNeighbors(geo);
-        stage = new MapStage({ mapCanvas, globeCanvas, effectsCanvas, input: inputLayer, markers }, map, PALETTES[theme], {
+        stage = new MapStage({ mapCanvas, globeCanvas, effectsCanvas, input: inputLayer }, map, PALETTES[theme], {
           onPick: handlePick,
           onHover: hubHover,
           layout: () => ({ area: room(), avoid: [] }),
         });
+        stage.setFramed(false);
         // Tiny island countries get a dot, as on the quiz map with its close-up panels closed (shown only in their region's lessons).
         stage.setIslandDots(map.countries.flatMap((c, i) => (c.globeDot ? [i] : [])));
         loadMapDetail(map, () => stage?.detailLoaded());
@@ -901,10 +905,6 @@
     aria-label={mode === 'hub' ? 'World map. Click a continent, then a region.' : 'Map of the region being learned.'}
     onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })}
   ></div>
-
-  {#each ['N', 'S', 'E', 'W'] as const as direction (direction)}
-    <div class="compass" bind:this={markers[direction]} aria-hidden="true">{direction}</div>
-  {/each}
 
   <header class="header" aria-live="polite">
     <small>{head.kicker}</small>
@@ -1055,7 +1055,7 @@
     position: fixed;
     inset: 0;
     overflow: hidden;
-    background: var(--bg);
+    background: var(--ocean);
     -webkit-user-select: none;
     user-select: none;
   }
@@ -1080,20 +1080,6 @@
   .input:global(.dragging) {
     cursor: grabbing;
   }
-  .lesson .compass {
-    display: none;
-  }
-  .compass {
-    position: absolute;
-    z-index: 1;
-    left: 0;
-    top: 0;
-    transform: translate(-99px, -99px);
-    font: 500 13px var(--mono);
-    color: var(--border);
-    pointer-events: none;
-  }
-
   /* The prompt, as in the quiz: kicker, serif title, a line of teaching text. */
   .header {
     position: absolute;

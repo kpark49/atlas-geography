@@ -22,7 +22,12 @@ export interface FlatMapDrawState {
   overlays?: readonly MapOverlay[];
   /** Text placed on the map, kept clear of each other. */
   labels?: readonly MapLabel[];
+  /** Countries faded nearly into the ocean, fill and outline (Learn's other continents). */
+  faded?: ReadonlySet<number>;
 }
+
+/** How much of a faded country still shows. */
+const FADED_OPACITY = 0.25;
 
 export interface MapOverlay {
   path: Path2D;
@@ -95,6 +100,11 @@ export class FlatMapView {
   private moved = false;
   private reducedMotion = false;
   private flight: Flight | null = null;
+  /**
+   * Draw the map as a framed oval with a grid (the quiz), or with no frame or
+   * grid and the ocean running to the screen's edges (Learn).
+   */
+  framed = true;
   /** Fonts for map labels, from the page's CSS. */
   labelFont = '500 12px sans-serif';
   monoFont = 'monospace';
@@ -322,22 +332,28 @@ export class FlatMapView {
     return coarse;
   }
 
-  draw({ marks, hover, palette, overlays, labels }: FlatMapDrawState): void {
+  draw({ marks, hover, palette, overlays, labels, faded }: FlatMapDrawState): void {
     const c = this.context;
     const k = this.scale;
     const level = this.level();
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    if (!this.framed) {
+      c.fillStyle = palette.ocean;
+      c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+    }
     c.setTransform(this.dpr * k, 0, 0, this.dpr * k, this.dpr * this.offsetX, this.dpr * this.offsetY);
     // Bevel joins: invisible at these hairline widths and about a fifth cheaper to stroke than round ones.
     c.lineJoin = 'bevel';
     c.lineCap = 'butt';
 
-    c.fillStyle = palette.ocean;
-    c.fill(this.map.sphere);
-    c.strokeStyle = palette.grid;
-    c.lineWidth = 0.6 / k;
-    c.stroke(this.map.graticule);
+    if (this.framed) {
+      c.fillStyle = palette.ocean;
+      c.fill(this.map.sphere);
+      c.strokeStyle = palette.grid;
+      c.lineWidth = 0.6 / k;
+      c.stroke(this.map.graticule);
+    }
 
     c.fillStyle = palette.land;
     for (const path of level.fills) c.fill(path, 'evenodd');
@@ -352,9 +368,25 @@ export class FlatMapView {
     c.strokeStyle = palette.coast;
     c.lineWidth = 0.65 / k;
     c.stroke(level.coast);
-    c.strokeStyle = palette.edge;
-    c.lineWidth = 1.2 / k;
-    c.stroke(this.map.sphere);
+    if (this.framed) {
+      c.strokeStyle = palette.edge;
+      c.lineWidth = 1.2 / k;
+      c.stroke(this.map.sphere);
+    }
+
+    if (faded?.size) {
+      // Wash the country, and the outer half of its outline, with the ocean.
+      c.save();
+      c.globalAlpha = 1 - FADED_OPACITY;
+      c.fillStyle = palette.ocean;
+      c.strokeStyle = palette.ocean;
+      c.lineWidth = 1 / k;
+      for (const index of faded) {
+        c.fill(level.fills[index], 'evenodd');
+        c.stroke(level.outlines[index] ?? level.fills[index]);
+      }
+      c.restore();
+    }
 
     if (hover !== null) {
       c.fillStyle = palette.hover;

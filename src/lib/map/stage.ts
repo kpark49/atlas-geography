@@ -20,7 +20,8 @@ export interface StageElements {
   effectsCanvas: HTMLCanvasElement;
   /** Transparent layer that receives pointer input. */
   input: HTMLElement;
-  markers: Record<Direction, HTMLElement>;
+  /** The N/S/E/W letters around the map; leave out for none. */
+  markers?: Record<Direction, HTMLElement>;
 }
 
 export interface StageCallbacks {
@@ -81,6 +82,7 @@ export class MapStage {
   private labels: readonly MapLabel[] = [];
   /** Which countries light up under the pointer (all, by default). Picks and onHover still report every country. */
   private hoverable: ((index: number) => boolean) | null = null;
+  private faded: ReadonlySet<number> = new Set();
   /** Which countries' dots the flat map shows (all, by default). */
   private dotShown: ((index: number) => boolean) | null = null;
 
@@ -288,6 +290,18 @@ export class MapStage {
   /** Names placed on the flat map. */
   setLabels(labels: readonly MapLabel[]): void {
     this.labels = labels;
+    this.invalidate();
+  }
+
+  /** Countries faded nearly into the ocean on the flat map. */
+  setFaded(faded: ReadonlySet<number>): void {
+    this.faded = faded;
+    this.invalidate();
+  }
+
+  /** Frame the flat map in an oval with a grid (the default), or let the ocean fill the screen. */
+  setFramed(framed: boolean): void {
+    this.flat.framed = framed;
     this.invalidate();
   }
 
@@ -594,7 +608,7 @@ export class MapStage {
     const drawn = this.dirty;
     if (this.dirty) {
       this.dirty = false;
-      if (this.mode === 'map') this.flat.draw({ marks: this.marks, hover: this.hover, palette: this.palette, overlays: this.overlays, labels: this.labels });
+      if (this.mode === 'map') this.flat.draw({ marks: this.marks, hover: this.hover, palette: this.palette, overlays: this.overlays, labels: this.labels, faded: this.faded });
       else this.globe?.render();
       this.placeMarkers();
     }
@@ -611,7 +625,8 @@ export class MapStage {
 
   private placeMarkers(): void {
     const set = (direction: Direction, x: number, y: number) => {
-      const el = this.elements.markers[direction];
+      const el = this.elements.markers?.[direction];
+      if (!el) return;
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
     };
     if (this.mode === 'globe' && this.globe) {
