@@ -610,11 +610,6 @@
           />
         </form>
       {/if}
-      {#if settings.timer === 'round'}
-        <small class="clock" aria-hidden="true">
-          {formatTime(Math.max(0, now - roundStartedAt))}{bestTime !== null ? ` · Best ${formatTime(bestTime)}` : ''}
-        </small>
-      {/if}
     {/if}
   </header>
 
@@ -634,6 +629,10 @@
     score={round ? `${round.correct}/${round.answered}` : '0/0'}
     streak={round?.streak ?? 0}
     best={Math.max(stats.bestStreak, round?.best ?? 0)}
+    time={settings.timer === 'round' && round
+      ? formatTime(roundTime ?? Math.max(0, now - roundStartedAt))
+      : null}
+    bestTime={settings.timer === 'round' && bestTime !== null ? formatTime(bestTime) : null}
     onSettings={openSettings}
     onRestart={() => restart()}
   >
@@ -816,10 +815,6 @@
     color: var(--sky);
     text-decoration: underline;
     text-underline-offset: 3px;
-  }
-  .clock {
-    margin-top: 6px;
-    font-variant-numeric: tabular-nums;
   }
   .wordmark {
     position: absolute;

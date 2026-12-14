@@ -10,12 +10,15 @@
     score: string;
     streak: number;
     best: number;
+    /** The round's stopwatch and best time, when the timer is on. */
+    time?: string | null;
+    bestTime?: string | null;
     element?: HTMLElement;
     onSettings: () => void;
     onRestart: () => void;
   }
 
-  let { children, score, streak, best, element = $bindable(), onSettings, onRestart }: Props = $props();
+  let { children, score, streak, best, time = null, bestTime = null, element = $bindable(), onSettings, onRestart }: Props = $props();
 </script>
 
 <section class="card" bind:this={element} aria-label="Quiz">
@@ -41,6 +44,12 @@
       <div><dt>Score</dt><dd>{score}</dd></div>
       <div><dt>Streak</dt><dd>{streak}</dd></div>
       <div><dt>Best</dt><dd>{best}</dd></div>
+      {#if time !== null}
+        <div class="time">
+          <dt>Time</dt>
+          <dd>{time}{#if bestTime !== null}<small> · best {bestTime}</small>{/if}</dd>
+        </div>
+      {/if}
     </dl>
     <button class="btn wide" onclick={onRestart}>Restart round</button>
   </div>
@@ -94,6 +103,19 @@
   .stats div + div {
     border-left: 1px solid var(--divider);
   }
+  /* The stopwatch takes a row of its own under score, streak and best. */
+  .stats .time {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-left: 0;
+    border-top: 1px solid var(--divider);
+  }
+  dd small {
+    font: 400 10px var(--mono);
+    color: var(--dim);
+  }
   dt {
     font: 400 9px var(--mono);
     letter-spacing: 0.08em;
@@ -103,6 +125,7 @@
   dd {
     margin: 0;
     font: 500 14px var(--mono);
+    font-variant-numeric: tabular-nums;
   }
   .wide {
     width: 100%;
