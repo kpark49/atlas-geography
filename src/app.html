@@ -13,6 +13,31 @@
         var dark = choice === 'dark' || (choice !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         if (dark) document.documentElement.classList.add('dark');
       } catch (e) {}
+
+      // If the site's code fails to load (a browser can hold a bad cached copy of a
+      // file, say one fetched just as a deploy went live), fetch the code files
+      // again past the cache and reload, at most once a minute so it can't loop.
+      window.__atlasRepair = function (error) {
+        var message = String((error && error.message) || error || '');
+        if (!/dynamically imported module|module script|Importing a module/i.test(message)) return false;
+        try {
+          var last = Number(sessionStorage.getItem('atlas:repaired') || 0);
+          if (Date.now() - last < 60000) return false;
+          sessionStorage.setItem('atlas:repaired', String(Date.now()));
+        } catch (e) {
+          return false;
+        }
+        var urls = performance.getEntriesByType('resource').map(function (entry) { return entry.name; });
+        document.querySelectorAll('link[rel=modulepreload]').forEach(function (link) { urls.push(link.href); });
+        urls = urls.filter(function (url, i) { return url.indexOf('/_app/immutable/') !== -1 && urls.indexOf(url) === i; });
+        Promise.all(urls.map(function (url) { return fetch(url, { cache: 'reload' }).catch(function () {}); })).then(function () {
+          location.reload();
+        });
+        return true;
+      };
+      window.addEventListener('unhandledrejection', function (event) {
+        window.__atlasRepair(event.reason);
+      });
     </script>
     %sveltekit.head%
   </head>

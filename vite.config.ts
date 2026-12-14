@@ -7,7 +7,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [
     sveltekit({
-      adapter: adapter(),
+      // 404.html makes Cloudflare Pages answer missing files with a real 404,
+      // instead of serving the home page (which a browser could then cache as code).
+      adapter: adapter({ fallback: '404.html' }),
     }),
   ],
   build: {
