@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COUNTRIES } from '#lib/countries.ts';
 import { FAME_RANKING } from './fame';
 import { answer, buildPool, isComplete, nextQuestion, startRound, timeUp, type Guess, type QuizCountry, type RoundRules } from './quiz';
-import { CONTINENTS, SUBREGIONS, inRegions } from './regions';
+import { CONTINENTS, REGION_TREE, SUBREGIONS, continentTick, inRegions, normalizeRegions, partTicked, toggleContinent, togglePart } from './regions';
 
 const country = (index: number, name: string, id = name.slice(0, 3).toUpperCase(), playable = true): QuizCountry => ({
   index,
@@ -55,6 +55,26 @@ describe('the real country list', () => {
     expect(inRegions(find('KAZ'), ['Europe'])).toBe(false);
     expect(inRegions(find('EGY'), ['Asia'])).toBe(false);
     expect(inRegions(find('PLW'), ['Oceania'])).toBe(true);
+  });
+
+  it('splits every continent into parts that cover exactly its countries', () => {
+    const playable = COUNTRIES.filter((c) => c.playable);
+    for (const { continent, parts } of REGION_TREE) {
+      if (parts.length === 0) continue;
+      const whole = playable.filter((c) => inRegions(c, [continent])).map((c) => c.id);
+      const covered = playable.filter((c) => inRegions(c, parts)).map((c) => c.id);
+      expect(covered, continent).toEqual(whole);
+    }
+  });
+
+  it('keeps each smaller region inside its continent', () => {
+    expect(inRegions(find('EGY'), ['Middle East'])).toBe(false);
+    expect(inRegions(find('EGY'), ['Rest of Africa'])).toBe(true);
+    expect(inRegions(find('TUR'), ['Middle East'])).toBe(true);
+    expect(inRegions(find('RUS'), ['Rest of Asia'])).toBe(true);
+    expect(inRegions(find('RUS'), ['Rest of Europe'])).toBe(true);
+    expect(inRegions(find('FRA'), ['Rest of Europe'])).toBe(true);
+    expect(inRegions(find('NOR'), ['Rest of Europe'])).toBe(false);
   });
 
   it('uses only real playable countries in the smaller regions', () => {
@@ -188,5 +208,30 @@ describe('re-ask', () => {
     expect(round.size).toBe(2);
     expect(round.reviewAsked).toBe(1);
     expect(isComplete(nextQuestion(round))).toBe(true);
+  });
+});
+
+describe('picking regions', () => {
+  it('ticks a continent whole, then unticks one part of it', () => {
+    let chips = toggleContinent([], 'Asia');
+    expect(chips).toEqual(['Asia']);
+    expect(partTicked(chips, 'Middle East')).toBe(true);
+    chips = togglePart(chips, 'Middle East');
+    expect(continentTick(chips, 'Asia')).toBe('some');
+    expect(partTicked(chips, 'Middle East')).toBe(false);
+    expect(partTicked(chips, 'East Asia')).toBe(true);
+    chips = togglePart(chips, 'Middle East');
+    expect(chips).toEqual(['Asia']);
+  });
+
+  it('fills a partly ticked continent, and empties a full one', () => {
+    expect(toggleContinent(['Nordic'], 'Europe')).toEqual(['Europe']);
+    expect(toggleContinent(['Europe', 'Asia'], 'Europe')).toEqual(['Asia']);
+  });
+
+  it('saves the same countries the same way', () => {
+    const asia = REGION_TREE.find((n) => n.continent === 'Asia')!.parts;
+    expect(normalizeRegions([...asia, 'Nordic', 'Nordic'])).toEqual(['Asia', 'Nordic']);
+    expect(normalizeRegions(['S. America', 'Nonsense' as never])).toEqual(['S. America']);
   });
 });

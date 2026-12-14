@@ -1,12 +1,26 @@
 <script lang="ts">
   /**
-   * Every quiz option, in a centred window over a dimmed page. Changes apply
-   * as they are made; the round restarts for those that change what is asked.
+   * Every quiz option, in a centred window over a dimmed page. Each choice is
+   * a tile with an icon and a line saying what it does. Changes apply as they
+   * are made; the round restarts for those that change what is asked.
    */
-  import { LEVELS, type Level } from '#lib/games/fame.ts';
-  import { TYPINGS } from '#lib/games/names.ts';
-  import { CONTINENTS, SUBREGION_NAMES, type RegionChip } from '#lib/games/regions.ts';
-  import { ATTEMPTS, QUESTION_SECONDS, type QuizSettings, type ThemeChoice } from '#lib/state/settings.ts';
+  import { COUNTRIES, type Continent } from '#lib/countries.ts';
+  import { inLevel } from '#lib/games/fame.ts';
+  import {
+    CONTINENTS,
+    REGION_TREE,
+    continentTick,
+    inRegions,
+    partTicked,
+    regionCountries,
+    regionSize,
+    toggleContinent,
+    togglePart,
+    type RegionChip,
+  } from '#lib/games/regions.ts';
+  import type { QuizSettings, ThemeChoice } from '#lib/state/settings.ts';
+  import Icon from '../Icon.svelte';
+  import type { IconName } from '../icons.ts';
 
   interface Props {
     settings: QuizSettings;
@@ -28,46 +42,267 @@
     dialog.close();
   }
 
-  const LEVEL_LABELS: Record<Level, string> = { Top50: '50', Top100: '100', All: 'All' };
+  /* ---------- the tile settings ---------- */
 
-  function toggleRegion(chip: RegionChip): void {
-    const on = settings.regions.includes(chip);
-    onChange({ regions: on ? settings.regions.filter((r) => r !== chip) : [...settings.regions, chip] });
+  interface Choice {
+    value: unknown;
+    label: string;
+    help: string;
+    icon: IconName;
+  }
+  interface Setting {
+    id: string;
+    title: string;
+    help: string;
+    icon: IconName;
+    choices: Choice[];
+    current: unknown;
+    pick: (value: never) => void;
+    /** Drawn indented, as a follow-up to the setting above it. */
+    nested?: boolean;
+  }
+  interface Section {
+    title: string;
+    settings: Setting[];
+  }
+
+  const set =
+    <K extends keyof QuizSettings>(key: K) =>
+    (value: QuizSettings[K]) =>
+      onChange({ [key]: value } as Partial<QuizSettings>);
+
+  const sections = $derived.by((): Section[] => {
+    const answering: Setting[] = [
+      {
+        id: 'question',
+        title: 'Question',
+        help: 'How you answer each question.',
+        icon: 'question',
+        current: settings.questionType,
+        pick: set('questionType'),
+        choices: [
+          { value: 'click', label: 'Click', help: 'Find the named country on the map', icon: 'pointer' },
+          { value: 'type', label: 'Type', help: 'Type the name of the highlighted country', icon: 'keyboard' },
+        ],
+      },
+    ];
+    if (settings.questionType === 'type') {
+      answering.push({
+        id: 'typing',
+        title: 'Typing',
+        help: 'How exact your spelling has to be.',
+        icon: 'typing',
+        nested: true,
+        current: settings.typing,
+        pick: set('typing'),
+        choices: [
+          { value: 'Strict', label: 'Strict', help: "The exact name; capitals and accents don't matter", icon: 'exact' },
+          { value: 'Forgiving', label: 'Forgiving', help: 'Small typos and common short names are fine', icon: 'loose' },
+        ],
+      });
+    }
+    answering.push(
+      {
+        id: 'answered',
+        title: 'Answered',
+        help: "What happens to countries you've answered.",
+        icon: 'answered',
+        current: settings.answered,
+        pick: set('answered'),
+        choices: [
+          { value: 'keep', label: 'Keep', help: 'They stay colored until the round ends', icon: 'keep' },
+          { value: 'fade', label: 'Fade', help: 'Their color clears after a moment', icon: 'fade' },
+        ],
+      },
+      {
+        id: 'attempts',
+        title: 'Attempts',
+        help: 'Tries per question before the answer is shown.',
+        icon: 'attempts',
+        current: settings.attempts,
+        pick: set('attempts'),
+        choices: [
+          { value: 1, label: '1 try', help: 'Then the answer is shown', icon: 'one' },
+          { value: 2, label: '2 tries', help: 'Another go after a wrong answer', icon: 'two' },
+          { value: 3, label: '3 tries', help: 'Up to three goes', icon: 'three' },
+        ],
+      },
+      {
+        id: 'timer',
+        title: 'Timer',
+        help: 'Play against the clock, or take your time.',
+        icon: 'timer',
+        current: settings.timer,
+        pick: set('timer'),
+        choices: [
+          { value: 'off', label: 'Off', help: 'No time limit', icon: 'noClock' },
+          { value: 'question', label: 'Question', help: 'A countdown on each question', icon: 'hourglass' },
+          { value: 'round', label: 'Round', help: 'A stopwatch for the whole round', icon: 'stopwatch' },
+        ],
+      },
+    );
+    if (settings.timer === 'question') {
+      answering.push({
+        id: 'seconds',
+        title: 'Seconds',
+        help: 'Time for each question. Running out counts as a miss.',
+        icon: 'seconds',
+        nested: true,
+        current: settings.questionSeconds,
+        pick: set('questionSeconds'),
+        choices: [
+          { value: 5, label: '5 seconds', help: 'Quick-fire', icon: 'hourglass' },
+          { value: 10, label: '10 seconds', help: 'Steady', icon: 'hourglass' },
+          { value: 20, label: '20 seconds', help: 'Relaxed', icon: 'hourglass' },
+        ],
+      });
+    }
+    answering.push({
+      id: 'miss',
+      title: 'After a miss',
+      help: 'What happens to countries you get wrong.',
+      icon: 'miss',
+      current: settings.afterMiss,
+      pick: set('afterMiss'),
+      choices: [
+        { value: 'move', label: 'Move on', help: 'Go straight to the next country', icon: 'next' },
+        { value: 'reask', label: 'Re-ask', help: 'Missed countries come back at the end as practice', icon: 'again' },
+      ],
+    });
+
+    return [
+      {
+        title: 'Countries',
+        settings: [
+          {
+            id: 'level',
+            title: 'Level',
+            help: 'How many countries, starting with the best known.',
+            icon: 'level',
+            current: settings.level,
+            pick: set('level'),
+            choices: [
+              { value: 'Top50', label: '50', help: 'The 50 best-known countries', icon: 'fifty' },
+              { value: 'Top100', label: '100', help: 'The 100 best-known countries', icon: 'hundred' },
+              { value: 'All', label: 'All', help: 'All 197 countries', icon: 'all' },
+            ],
+          },
+        ],
+      },
+      { title: 'Answering', settings: answering },
+      {
+        title: 'Map',
+        settings: [
+          {
+            id: 'view',
+            title: 'View',
+            help: 'How the world is drawn.',
+            icon: 'view',
+            current: settings.view,
+            pick: set('view'),
+            choices: [
+              { value: 'map', label: 'Map', help: 'A flat world map', icon: 'flatMap' },
+              { value: 'globe', label: 'Globe', help: 'A 3D globe you can spin', icon: 'globe' },
+            ],
+          },
+          {
+            id: 'islands',
+            title: 'Islands',
+            help: 'Close-ups of the tiny Caribbean and Pacific countries.',
+            icon: 'islands',
+            current: settings.panels,
+            pick: set('panels'),
+            choices: [
+              { value: true, label: 'Show', help: 'Island panels in the corners', icon: 'panelOn' },
+              { value: false, label: 'Hide', help: 'Just the dots on the map', icon: 'panelOff' },
+            ],
+          },
+        ],
+      },
+      {
+        title: 'Look & sound',
+        settings: [
+          {
+            id: 'theme',
+            title: 'Theme',
+            help: 'Colors of the whole site.',
+            icon: 'theme',
+            current: themeChoice,
+            pick: onTheme,
+            choices: [
+              { value: 'light', label: 'Light', help: 'Paper white', icon: 'sun' },
+              { value: 'dark', label: 'Dark', help: 'Night blue', icon: 'moon' },
+              { value: 'auto', label: 'Auto', help: 'Match your device', icon: 'auto' },
+            ],
+          },
+          {
+            id: 'sound',
+            title: 'Sound',
+            help: 'Short sounds for right and wrong answers.',
+            icon: 'sound',
+            current: settings.sound,
+            pick: set('sound'),
+            choices: [
+              { value: true, label: 'On', help: 'Sounds on', icon: 'soundOn' },
+              { value: false, label: 'Off', help: 'Silent', icon: 'soundOff' },
+            ],
+          },
+        ],
+      },
+    ];
+  });
+
+  /* ---------- regions ---------- */
+
+  const regions = $derived(settings.regions);
+  const askedCount = $derived(
+    COUNTRIES.filter((c) => c.playable && inRegions(c, regions) && inLevel(c.id, settings.level)).length,
+  );
+
+  /** Continents whose smaller regions are shown. */
+  let expandedSet = $state<Set<Continent>>(new Set());
+
+  function flip(continent: Continent): void {
+    const next = new Set(expandedSet);
+    if (next.has(continent)) next.delete(continent);
+    else next.add(continent);
+    expandedSet = next;
+  }
+
+  function pickContinent(continent: Continent): void {
+    const before = continentTick(regions, continent);
+    onChange({ regions: toggleContinent(regions, continent) });
+    // Ticking a continent opens it, so its smaller regions can be narrowed down.
+    const hasParts = REGION_TREE.find((n) => n.continent === continent)!.parts.length > 0;
+    if (before !== 'all' && hasParts && !expandedSet.has(continent)) flip(continent);
+  }
+
+  /** "France, Germany, Italy and 29 more", for the Rest of … groups. */
+  function preview(part: RegionChip): string {
+    const names = regionCountries(part);
+    return names.length <= 4 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+  }
+
+  /** Sets a checkbox's half-ticked state, which has no HTML attribute. */
+  function indeterminate(node: HTMLInputElement, value: boolean) {
+    node.indeterminate = value;
+    return { update: (v: boolean) => (node.indeterminate = v) };
   }
 </script>
 
-{#snippet setting(id: string, label: string, description: string, control: import('svelte').Snippet)}
-  <div class="setting">
-    <div class="text">
-      <span class="name" id="opt-{id}">{label}</span>
-      <p class="desc" id="desc-{id}">{description}</p>
-    </div>
-    <div class="control">{@render control()}</div>
-  </div>
-{/snippet}
-
-{#snippet segmented(id: string, options: readonly { value: unknown; text: string }[], current: unknown, pick: (value: never) => void)}
-  <div class="segmented" role="group" aria-labelledby="opt-{id}" aria-describedby="desc-{id}">
-    {#each options as option (option.text)}
-      <button class="btn" aria-pressed={current === option.value} onclick={() => pick(option.value as never)}>
-        {option.text}
-      </button>
-    {/each}
-  </div>
-{/snippet}
-
-{#snippet toggle(id: string, on: boolean, flip: () => void)}
-  <button class="btn" aria-pressed={on} aria-labelledby="opt-{id}" aria-describedby="desc-{id}" onclick={flip}>
-    {on ? 'On' : 'Off'}
-  </button>
-{/snippet}
-
-{#snippet regionBox(chip: RegionChip)}
-  <label class="check">
-    <input type="checkbox" checked={settings.regions.includes(chip)} onchange={() => toggleRegion(chip)} />
-    <span class="box" aria-hidden="true"></span>
-    {chip}
-  </label>
+{#snippet checkbox(checked: boolean, partial: boolean, toggle: () => void)}
+  <input
+    type="checkbox"
+    {checked}
+    use:indeterminate={partial}
+    onchange={(e) => {
+      // Put the box back as it was and let the saved selection redraw it, so it can never show a tick the selection doesn't have.
+      e.currentTarget.checked = checked;
+      e.currentTarget.indeterminate = partial;
+      toggle();
+    }}
+  />
+  <span class="box" aria-hidden="true"></span>
 {/snippet}
 
 <!-- A click on the dimmed area outside the window closes it, like Escape. -->
@@ -85,170 +320,97 @@
       <button class="btn" onclick={() => dialog.close()}>Done</button>
     </header>
     <div class="body">
-      <section class="group">
-        <h3>Quiz set</h3>
-        <fieldset class="regions" aria-describedby="desc-regions">
-          <legend class="name">Regions</legend>
-          <p class="desc" id="desc-regions">Which parts of the world you're asked about. Tick as many as you like.</p>
-          <div class="region-head">
-            <span class="sub">Continents</span>
-            <span class="actions">
-              <button class="link" onclick={() => onChange({ regions: [...CONTINENTS] })}>All</button>
-              <button class="link" onclick={() => onChange({ regions: [] })}>None</button>
-            </span>
-          </div>
-          <div class="checks">
-            {#each CONTINENTS as chip (chip)}{@render regionBox(chip)}{/each}
-          </div>
-          <div class="region-head"><span class="sub">More regions</span></div>
-          <div class="checks">
-            {#each SUBREGION_NAMES as chip (chip)}{@render regionBox(chip)}{/each}
-          </div>
-        </fieldset>
-        {#snippet levelControl()}
-          {@render segmented(
-            'level',
-            LEVELS.map((level) => ({ value: level, text: LEVEL_LABELS[level] })),
-            settings.level,
-            (level: Level) => onChange({ level }),
-          )}
-        {/snippet}
-        {@render setting('level', 'Level', 'Only the 50 or 100 best-known countries, or all 197.', levelControl)}
-      </section>
+      {#each sections as section, i (section.title)}
+        <section>
+          <h3>{section.title}</h3>
 
-      <section class="group">
-        <h3>Rules</h3>
-        {#snippet questionControl()}
-          {@render segmented(
-            'question',
-            [
-              { value: 'click', text: 'Click' },
-              { value: 'type', text: 'Type' },
-            ],
-            settings.questionType,
-            (questionType: QuizSettings['questionType']) => onChange({ questionType }),
-          )}
-        {/snippet}
-        {@render setting('question', 'Question', 'Click the named country on the map, or type the name of the highlighted one.', questionControl)}
-        {#if settings.questionType === 'type'}
-          {#snippet typingControl()}
-            {@render segmented(
-              'typing',
-              TYPINGS.map((typing) => ({ value: typing, text: typing })),
-              settings.typing,
-              (typing: QuizSettings['typing']) => onChange({ typing }),
-            )}
-          {/snippet}
-          <div class="nested">
-            {@render setting(
-              'typing',
-              'Typing',
-              "Strict needs the exact name (capitals and accents don't matter). Forgiving also accepts small typos and other common names.",
-              typingControl,
-            )}
-          </div>
-        {/if}
-        {#snippet answeredControl()}
-          {@render segmented(
-            'answered',
-            [
-              { value: 'keep', text: 'Keep' },
-              { value: 'fade', text: 'Fade' },
-            ],
-            settings.answered,
-            (answered: QuizSettings['answered']) => onChange({ answered }),
-          )}
-        {/snippet}
-        {@render setting('answered', 'Answered', 'Keep answered countries colored, or let them fade back to blank after a moment.', answeredControl)}
-        {#snippet attemptsControl()}
-          {@render segmented(
-            'attempts',
-            ATTEMPTS.map((n) => ({ value: n, text: String(n) })),
-            settings.attempts,
-            (attempts: number) => onChange({ attempts }),
-          )}
-        {/snippet}
-        {@render setting('attempts', 'Attempts', 'How many tries you get before the answer is shown.', attemptsControl)}
-        {#snippet timerControl()}
-          {@render segmented(
-            'timer',
-            [
-              { value: 'off', text: 'Off' },
-              { value: 'question', text: 'Question' },
-              { value: 'round', text: 'Round' },
-            ],
-            settings.timer,
-            (timer: QuizSettings['timer']) => onChange({ timer }),
-          )}
-        {/snippet}
-        {@render setting('timer', 'Timer', 'No timer, a time limit on each question, or a stopwatch for the whole round.', timerControl)}
-        {#if settings.timer === 'question'}
-          {#snippet secondsControl()}
-            {@render segmented(
-              'seconds',
-              QUESTION_SECONDS.map((n) => ({ value: n, text: `${n}s` })),
-              settings.questionSeconds,
-              (questionSeconds: number) => onChange({ questionSeconds }),
-            )}
-          {/snippet}
-          <div class="nested">
-            {@render setting('seconds', 'Seconds', 'Time allowed for each question. Running out counts as a miss.', secondsControl)}
-          </div>
-        {/if}
-        {#snippet missControl()}
-          {@render segmented(
-            'miss',
-            [
-              { value: 'move', text: 'Move on' },
-              { value: 'reask', text: 'Re-ask' },
-            ],
-            settings.afterMiss,
-            (afterMiss: QuizSettings['afterMiss']) => onChange({ afterMiss }),
-          )}
-        {/snippet}
-        {@render setting('miss', 'After a miss', 'Move on, or ask each missed country once more at the end as practice.', missControl)}
-      </section>
+          {#if i === 0}
+            <div class="setting">
+              <div class="title-row">
+                <span class="badge"><Icon name="regions" /></span>
+                <div class="grow">
+                  <div class="title">
+                    Regions
+                    <span class="count">{askedCount} {askedCount === 1 ? 'country' : 'countries'}</span>
+                  </div>
+                  <p class="help">Tick a continent, then untick any parts of it you want to leave out.</p>
+                </div>
+                <div class="tree-actions">
+                  <button class="link" onclick={() => onChange({ regions: [...CONTINENTS] })}>All</button>
+                  <button class="link" onclick={() => onChange({ regions: [] })}>None</button>
+                </div>
+              </div>
+              <ul class="tree">
+                {#each REGION_TREE as node (node.continent)}
+                  {@const tick = continentTick(regions, node.continent)}
+                  {@const expanded = expandedSet.has(node.continent)}
+                  <li class="node" class:on={tick !== 'none'}>
+                    <div class="line">
+                      <label class="check">
+                        {@render checkbox(tick === 'all', tick === 'some', () => pickContinent(node.continent))}
+                        <span class="name">{node.continent}</span>
+                      </label>
+                      <span class="num">{regionSize(node.continent)}</span>
+                      {#if node.parts.length}
+                        <button
+                          class="expand"
+                          aria-expanded={expanded}
+                          aria-label="{expanded ? 'Hide' : 'Show'} the regions of {node.continent}"
+                          onclick={() => flip(node.continent)}
+                        >
+                          <span class="parts-note">{node.parts.length} regions</span>
+                          <span class="chev" class:down={expanded}><Icon name="chevron" size={14} /></span>
+                        </button>
+                      {:else}
+                        <span></span>
+                      {/if}
+                    </div>
+                    {#if expanded}
+                      <ul class="parts">
+                        {#each node.parts as part (part)}
+                          <li class="line part">
+                            <label class="check" title={regionCountries(part).join(', ')}>
+                              {@render checkbox(partTicked(regions, part), false, () => onChange({ regions: togglePart(regions, part) }))}
+                              <span class="name">
+                                {part}
+                                {#if part.startsWith('Rest of')}<span class="rest">{preview(part)}</span>{/if}
+                              </span>
+                            </label>
+                            <span class="num">{regionSize(part)}</span>
+                          </li>
+                        {/each}
+                      </ul>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
 
-      <section class="group">
-        <h3>Map</h3>
-        {#snippet viewControl()}
-          {@render segmented(
-            'view',
-            [
-              { value: 'map', text: 'Map' },
-              { value: 'globe', text: 'Globe' },
-            ],
-            settings.view,
-            (view: QuizSettings['view']) => onChange({ view }),
-          )}
-        {/snippet}
-        {@render setting('view', 'View', 'A flat world map, or a 3D globe you can spin.', viewControl)}
-        {#snippet islandsControl()}
-          {@render toggle('islands', settings.panels, () => onChange({ panels: !settings.panels }))}
-        {/snippet}
-        {@render setting('islands', 'Islands', 'Close-up panels for the small Caribbean and Pacific island countries.', islandsControl)}
-      </section>
-
-      <section class="group">
-        <h3>Preferences</h3>
-        {#snippet themeControl()}
-          {@render segmented(
-            'theme',
-            [
-              { value: 'light', text: 'Light' },
-              { value: 'dark', text: 'Dark' },
-              { value: 'auto', text: 'Auto' },
-            ],
-            themeChoice,
-            onTheme,
-          )}
-        {/snippet}
-        {@render setting('theme', 'Theme', 'Light, dark, or Auto to match your device.', themeControl)}
-        {#snippet soundControl()}
-          {@render toggle('sound', settings.sound, () => onChange({ sound: !settings.sound }))}
-        {/snippet}
-        {@render setting('sound', 'Sound', 'Sound effects for right and wrong answers.', soundControl)}
-      </section>
+          {#each section.settings as s (s.id)}
+            <div class="setting" class:nested={s.nested}>
+              <div class="title-row">
+                <span class="badge"><Icon name={s.icon} /></span>
+                <div>
+                  <div class="title" id="opt-{s.id}">{s.title}</div>
+                  <p class="help">{s.help}</p>
+                </div>
+              </div>
+              <div class="tiles" style:--n={s.choices.length} role="radiogroup" aria-labelledby="opt-{s.id}">
+                {#each s.choices as c (c.label)}
+                  <button class="tile" role="radio" aria-checked={s.current === c.value} onclick={() => s.pick(c.value as never)}>
+                    <Icon name={c.icon} size={20} />
+                    <span class="tile-text">
+                      <span class="tile-label">{c.label}</span>
+                      <span class="tile-help">{c.help}</span>
+                    </span>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </section>
+      {/each}
     </div>
   </div>
 </dialog>
@@ -259,9 +421,10 @@
     border: 1px solid var(--ink);
     background: var(--surface);
     color: var(--ink);
-    width: min(520px, calc(100vw - 24px));
+    width: min(580px, calc(100vw - 24px));
     max-width: none;
     max-height: calc(100dvh - 32px);
+    box-shadow: 0 18px 50px rgba(8, 12, 24, 0.25);
   }
   dialog::backdrop {
     background: rgba(8, 12, 24, 0.45);
@@ -275,107 +438,136 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 16px;
+    padding: 14px 20px;
     border-bottom: 1px solid var(--divider);
   }
   h2 {
     margin: 0;
-    font: 500 22px var(--serif);
+    font: 500 24px var(--serif);
   }
   .body {
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 14px 16px 6px;
-  }
-  .group {
-    margin-bottom: 8px;
+    padding: 4px 20px 20px;
   }
   h3 {
-    margin: 0 0 10px;
+    margin: 20px 0 14px;
     padding-bottom: 6px;
     border-bottom: 1px solid var(--divider);
-    font: 400 9px var(--mono);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--border);
+    font: 500 17px var(--serif);
   }
-  .segmented {
-    display: flex;
-  }
-  .segmented .btn {
-    padding: 5px 6px;
-    font-size: 10px;
-  }
-  .segmented .btn + .btn {
-    border-left: 0;
-  }
-  .segmented .btn[aria-pressed='true'] + .btn {
-    border-left: 0;
-  }
-  /* Keep the selected segment's left edge blue. */
-  .segmented .btn[aria-pressed='true'] {
-    position: relative;
-    box-shadow: -1px 0 0 var(--sky);
-  }
-  .segmented .btn:first-child[aria-pressed='true'] {
-    box-shadow: none;
-  }
+
+  /* ---------- one setting ---------- */
   .setting {
+    margin-bottom: 22px;
+  }
+  /* A follow-up setting (Typing, Seconds) hangs off the one above it. */
+  .nested {
+    margin-top: -10px;
+    padding-left: 14px;
+    border-left: 2px solid var(--sky);
+  }
+  .title-row {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 16px;
-    margin-bottom: 14px;
+    gap: 10px;
+    margin-bottom: 10px;
   }
-  .text {
-    min-width: 0;
+  .grow {
+    flex: 1;
   }
-  .name {
-    display: block;
-    padding: 0;
-    font: 400 11px var(--mono);
+  .badge {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--divider);
+    color: var(--sky);
+  }
+  .title {
+    font: 500 11px var(--mono);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
+  }
+  .count {
+    margin-left: 6px;
+    color: var(--sky);
+    letter-spacing: 0.04em;
+  }
+  .help {
+    margin: 2px 0 0;
+    color: var(--dim);
+    font-size: 13px;
+  }
+
+  /* ---------- tiles ---------- */
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(var(--n), 1fr);
+    gap: 8px;
+  }
+  .tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px 11px;
+    text-align: left;
+    background: var(--surface);
+    color: var(--dim);
+    border: 1px solid var(--divider);
+    cursor: pointer;
+    font: inherit;
+  }
+  .tile:hover {
+    border-color: var(--border);
+  }
+  .tile[aria-checked='true'] {
+    color: var(--sky);
+    border-color: var(--sky);
+    box-shadow: inset 0 0 0 1px var(--sky);
+    background: color-mix(in srgb, var(--sky) 6%, var(--surface));
+  }
+  /* A tick in the corner, so the choice never relies on color alone. */
+  .tile[aria-checked='true']::after {
+    content: '';
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    width: 12px;
+    height: 12px;
+    background: var(--sky)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E");
+  }
+  .tile-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .tile-label {
+    font: 500 12px var(--mono);
     letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--ink);
   }
-  .desc {
-    margin: 3px 0 0;
-    font: 400 12px/1.4 var(--sans);
+  .tile[aria-checked='true'] .tile-label {
+    color: var(--sky);
+  }
+  .tile-help {
+    font-size: 12px;
+    line-height: 1.35;
     color: var(--dim);
   }
-  .control {
+
+  /* ---------- region tree ---------- */
+  .tree-actions {
     flex: none;
-  }
-  /* Settings that only appear because of the one above them. */
-  .nested {
-    margin: -4px 0 14px;
-    padding-left: 12px;
-    border-left: 2px solid var(--divider);
-  }
-  .nested .setting {
-    margin-bottom: 0;
-  }
-  .regions {
-    margin: 0 0 16px;
-    padding: 0;
-    border: 0;
-    min-width: 0;
-  }
-  .region-head {
     display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    margin: 10px 0 6px;
-  }
-  .sub {
-    font: 400 9px var(--mono);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--border);
-  }
-  .actions {
-    display: flex;
-    gap: 10px;
+    gap: 12px;
+    align-self: flex-start;
+    padding-top: 2px;
   }
   .link {
     padding: 0;
@@ -389,42 +581,108 @@
     text-underline-offset: 2px;
     cursor: pointer;
   }
-  .checks {
+  .tree,
+  .parts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .tree {
+    border: 1px solid var(--divider);
+  }
+  .node + .node {
+    border-top: 1px solid var(--divider);
+  }
+  .node.on > .line {
+    background: color-mix(in srgb, var(--sky) 5%, var(--surface));
+  }
+  .line {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px 12px;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 0 6px 0 12px;
+  }
+  .parts {
+    padding: 2px 0 6px;
+    border-top: 1px dashed var(--divider);
+  }
+  .part {
+    grid-template-columns: 1fr auto;
+    min-height: 32px;
+    padding-left: 38px;
+    padding-right: 14px;
   }
   .check {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 0;
-    font: 400 12px var(--sans);
-    color: var(--ink);
+    gap: 10px;
+    padding: 6px 0;
     cursor: pointer;
+    min-width: 0;
   }
-  /* The real checkbox stays in place for keyboards and screen readers, drawn by .box. */
+  .name {
+    font-size: 13.5px;
+    color: var(--ink);
+  }
+  .part .name {
+    font-size: 13px;
+  }
+  .rest {
+    display: block;
+    font-size: 11.5px;
+    color: var(--dim);
+  }
+  .num {
+    font: 400 11px var(--mono);
+    color: var(--border);
+  }
+  .expand {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    border: 0;
+    background: none;
+    color: var(--dim);
+    cursor: pointer;
+    font: 400 10px var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .expand:hover {
+    color: var(--sky);
+  }
+  .chev {
+    transition: transform 0.15s;
+  }
+  .chev.down {
+    transform: rotate(90deg);
+  }
+
+  /* The real checkbox sits under the drawn box, for keyboards and screen readers. */
   .check input {
     position: absolute;
     left: 0;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     margin: 0;
     opacity: 0;
     cursor: pointer;
   }
   .box {
     flex: none;
-    width: 14px;
-    height: 14px;
-    border: 1px solid var(--ink);
-    background: var(--surface);
     display: grid;
     place-items: center;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--ink);
+    background: var(--surface);
   }
-  /* A tick mark, so a checked box never depends on color alone. */
-  .check input:checked + .box {
+  .check input:checked + .box,
+  .check input:indeterminate + .box {
     background: var(--sky);
     border-color: var(--sky);
   }
@@ -437,18 +695,40 @@
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
   }
+  /* Partly ticked: a dash. */
+  .check input:indeterminate + .box::after {
+    content: '';
+    width: 8px;
+    height: 2px;
+    margin-top: 0;
+    border: 0;
+    transform: none;
+    background: var(--surface);
+  }
   .check input:focus-visible + .box {
     outline: 2px solid var(--sky);
     outline-offset: 2px;
   }
-  @media (max-width: 480px) {
-    .checks {
-      grid-template-columns: repeat(2, 1fr);
+
+  @media (prefers-reduced-motion: reduce) {
+    .chev {
+      transition: none;
     }
-    .setting {
-      flex-direction: column;
-      align-items: flex-start;
+  }
+
+  @media (max-width: 520px) {
+    .tiles {
+      grid-template-columns: 1fr;
       gap: 6px;
+    }
+    .tile {
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 12px;
+    }
+    .parts-note {
+      display: none;
     }
   }
 </style>

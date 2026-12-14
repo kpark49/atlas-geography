@@ -2,7 +2,7 @@
 import type { Level } from '#lib/games/fame.ts';
 import { LEVELS } from '#lib/games/fame.ts';
 import { TYPINGS, type Typing } from '#lib/games/names.ts';
-import { CONTINENTS, isRegionChip, type RegionChip } from '#lib/games/regions.ts';
+import { CONTINENTS, normalizeRegions, type RegionChip } from '#lib/games/regions.ts';
 import type { Schema } from './storage';
 
 export type ThemeChoice = 'light' | 'dark' | 'auto';
@@ -87,7 +87,7 @@ export const quizSettingsSchema: Schema<QuizSettings> = {
   validate: (s) => ({
     ...s,
     view: oneOf(s.view, ['map', 'globe'], 'map'),
-    regions: [...new Set(s.regions.filter(isRegionChip))],
+    regions: normalizeRegions(s.regions),
     level: oneOf(s.level, LEVELS, 'All'),
     questionType: oneOf(s.questionType, ['click', 'type'], 'click'),
     attempts: oneOf(s.attempts, ATTEMPTS, 1),
