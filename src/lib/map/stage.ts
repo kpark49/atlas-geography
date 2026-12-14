@@ -318,12 +318,12 @@ export class MapStage {
   }
 
   /**
-   * Move the flat map so `box` (map units) fills the free area, with a margin
-   * (`padding` below 1). Takes `duration` ms; 0 jumps.
+   * Move the flat map so `box` (map units) fills the free area (or `area`), with
+   * a margin (`padding` below 1). Takes `duration` ms; 0 jumps.
    */
-  flyTo(box: Rect, padding = 0.9, duration = 900): void {
+  flyTo(box: Rect, padding = 0.9, duration = 900, area: Rect = this.callbacks.layout().area): void {
     this.focusMove = null;
-    this.flat.flyTo(box, this.callbacks.layout().area, padding, duration);
+    this.flat.flyTo(box, area, padding, duration);
     this.hoverDirty = true;
     this.invalidate();
   }

@@ -90,6 +90,7 @@
   let check = $state.raw<{ kind: 'first' | 'final'; queue: string[]; at: number; hits: number; missed: string[] } | null>(null);
 
   let cardOpen = $state(true);
+  let header: HTMLElement | undefined = $state();
   let resetArmed = $state(false);
 
   /* ---------- map ---------- */
@@ -180,25 +181,23 @@
     fly({ x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh }, 0.34);
   }
 
-  /**
-   * The opening world view on wide screens: zoom (1 = the whole course fits)
-   * and shift (fractions of the free area; + moves the map right, down).
-   * Phones keep the plain fit, which their narrow screen needs.
-   */
-  const WORLD_VIEW = { zoom: 1.22, x: 0.2, y: -0.05 };
-  const PHONE_WORLD_VIEW = { zoom: 1, x: 0, y: 0 };
+  /** Space between the heading and the top of the land in the opening view (px). */
+  const WORLD_TOP_GAP = 28;
 
   /** Fly to whatever the hub is showing. */
   function flyHub(duration = 900): void {
     if (selected || continent) return fly(hubBox(), selected ? 0.9 : 0.92, duration);
-    const box = boxOf(COURSE_COUNTRIES);
-    const r = room();
-    const worldView = narrow() ? PHONE_WORLD_VIEW : WORLD_VIEW;
-    // A screen shift becomes a map shift at the scale the view will end up at.
-    const k = scaleFor(box, 0.92 * worldView.zoom);
-    const dx = (worldView.x * (r.x1 - r.x0)) / k;
-    const dy = (worldView.y * (r.y1 - r.y0)) / k;
-    fly({ x0: box.x0 - dx, x1: box.x1 - dx, y0: box.y0 - dy, y1: box.y1 - dy }, 0.92 * worldView.zoom, duration);
+    if (narrow()) return fly(boxOf(COURSE_COUNTRIES), 0.92, duration);
+    // The opening view on wide screens: centred, zoomed so the land runs from just
+    // under the heading down to Antarctica's edge at the bottom of the screen.
+    const ata = map.countries[indexOf('ATA')].bbox;
+    const landTop = Math.min(...map.countries.filter((_, i) => i !== indexOf('ATA')).map((c) => c.bbox[1]));
+    const top = Math.max(header?.getBoundingClientRect().bottom ?? 0, 0) + WORLD_TOP_GAP;
+    const width = window.innerWidth;
+    const k = (window.innerHeight - top) / (ata[3] - landTop);
+    const centerX = map.width / 2;
+    const box = { x0: centerX - width / 2 / k, x1: centerX + width / 2 / k, y0: landTop, y1: ata[3] };
+    stage?.flyTo(box, 1, duration, { x0: 0, x1: width, y0: top, y1: window.innerHeight });
   }
 
   const hubBox = () =>
@@ -927,7 +926,7 @@
     onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })}
   ></div>
 
-  <header class="header" aria-live="polite">
+  <header class="header" aria-live="polite" bind:this={header}>
     <small>{head.kicker}</small>
     {#if head.title}<strong>{head.title}</strong>{/if}
     <!-- Teaching text is the app's own, with <b> for emphasis. -->
