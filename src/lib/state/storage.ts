@@ -19,6 +19,8 @@ export interface Schema<T> {
   defaults(): T;
   /** Turn data saved by an older version into the current shape. */
   migrate?(data: unknown, fromVersion: number): unknown;
+  /** Fix values of the right type but out of range (an unknown option, say). */
+  validate?(data: T): T;
 }
 
 interface Envelope {
@@ -113,7 +115,8 @@ export class Store {
       let data = envelope.data;
       if (envelope.version > schema.version) return defaults; // Saved by a newer app; don't guess.
       if (envelope.version < schema.version && schema.migrate) data = schema.migrate(data, envelope.version);
-      return sanitize(data, defaults);
+      const clean = sanitize(data, defaults);
+      return schema.validate ? schema.validate(clean) : clean;
     } catch {
       return defaults;
     }

@@ -1,24 +1,46 @@
 /** Saved settings and stats, each with a versioned schema. */
-import type { Level, Region } from '#lib/games/quiz.ts';
-import type { ThemeName } from '#lib/map/palette.ts';
+import type { Level } from '#lib/games/fame.ts';
+import { LEVELS } from '#lib/games/fame.ts';
+import { TYPINGS, type Typing } from '#lib/games/names.ts';
+import { CONTINENTS, isRegionChip, type RegionChip } from '#lib/games/regions.ts';
 import type { Schema } from './storage';
+
+export type ThemeChoice = 'light' | 'dark' | 'auto';
 
 /** Shared by every mode. */
 export interface AppSettings {
-  theme: ThemeName;
+  theme: ThemeChoice;
 }
 
 export const appSettingsSchema: Schema<AppSettings> = {
   key: 'app',
   version: 1,
-  defaults: () => ({ theme: 'light' }),
+  // New visitors follow their device; a saved light or dark choice is kept.
+  defaults: () => ({ theme: 'auto' }),
+  validate: (data) => (['light', 'dark', 'auto'].includes(data.theme) ? data : { theme: 'auto' }),
 };
+
+export type QuestionType = 'click' | 'type';
+export type TimerMode = 'off' | 'question' | 'round';
+export type AfterMiss = 'move' | 'reask';
+export type AnsweredStyle = 'keep' | 'fade';
+
+export const ATTEMPTS = [1, 2, 3] as const;
+export const QUESTION_SECONDS = [5, 10, 20] as const;
 
 export interface QuizSettings {
   view: 'map' | 'globe';
-  region: Region;
+  regions: RegionChip[];
   level: Level;
+  questionType: QuestionType;
+  attempts: number;
+  timer: TimerMode;
+  /** Seconds per question when the timer is per question. */
+  questionSeconds: number;
+  afterMiss: AfterMiss;
   hints: boolean;
+  typing: Typing;
+  answered: AnsweredStyle;
   sound: boolean;
   panels: boolean;
   /** Which island panels are expanded (Caribbean, Pacific). Empty means "use the screen-size default". */
@@ -31,28 +53,75 @@ export function defaultView(): QuizSettings['view'] {
   return window.matchMedia('(orientation: portrait), (max-width: 640px)').matches ? 'globe' : 'map';
 }
 
+const oneOf = <T>(value: T, allowed: readonly T[], fallback: T): T => (allowed.includes(value) ? value : fallback);
+
 export const quizSettingsSchema: Schema<QuizSettings> = {
   key: 'quiz-settings',
-  version: 1,
+  version: 2,
   // A view the player chose is saved and kept; this only decides where a first visit starts.
   defaults: () => ({
     view: defaultView(),
-    region: 'All',
-    level: 'Normal',
+    regions: [...CONTINENTS],
+    level: 'All',
+    questionType: 'click',
+    attempts: 1,
+    timer: 'off',
+    questionSeconds: 10,
+    afterMiss: 'move',
     hints: false,
+    typing: 'Forgiving',
+    answered: 'keep',
     sound: true,
     panels: true,
     panelsOpen: [],
+  }),
+  // Version 1 had one Region dropdown and Easy / Normal / Hard levels.
+  migrate: (data, fromVersion) => {
+    if (fromVersion !== 1 || typeof data !== 'object' || data === null) return data;
+    const old = data as { region?: string; level?: string };
+    const levels: Record<string, Level> = { Easy: 'Top50', Normal: 'Top100', Hard: 'All' };
+    return {
+      ...data,
+      regions: !old.region || old.region === 'All' ? [...CONTINENTS] : [old.region],
+      level: levels[old.level ?? ''] ?? 'All',
+    };
+  },
+  validate: (s) => ({
+    ...s,
+    view: oneOf(s.view, ['map', 'globe'], 'map'),
+    regions: [...new Set(s.regions.filter(isRegionChip))],
+    level: oneOf(s.level, LEVELS, 'All'),
+    questionType: oneOf(s.questionType, ['click', 'type'], 'click'),
+    attempts: oneOf(s.attempts, ATTEMPTS, 1),
+    timer: oneOf(s.timer, ['off', 'question', 'round'], 'off'),
+    questionSeconds: oneOf(s.questionSeconds, QUESTION_SECONDS, 10),
+    afterMiss: oneOf(s.afterMiss, ['move', 'reask'], 'move'),
+    typing: oneOf(s.typing, TYPINGS, 'Forgiving'),
+    answered: oneOf(s.answered, ['keep', 'fade'], 'keep'),
   }),
 };
 
 export interface QuizStats {
   bestStreak: number;
   roundsCompleted: number;
+  /** Fastest completed whole-round times (ms), by the settings that shape a round. */
+  bestTimes: Record<string, number>;
 }
 
 export const quizStatsSchema: Schema<QuizStats> = {
   key: 'quiz-stats',
   version: 1,
-  defaults: () => ({ bestStreak: 0, roundsCompleted: 0 }),
+  defaults: () => ({ bestStreak: 0, roundsCompleted: 0, bestTimes: {} }),
 };
+
+/** Which best time a round competes with: rounds with the same regions, level and rules. */
+export function bestTimeKey(s: QuizSettings): string {
+  return [
+    [...s.regions].sort().join('+'),
+    s.level,
+    s.questionType,
+    s.questionType === 'type' ? s.typing : '',
+    `${s.attempts}x`,
+    s.afterMiss,
+  ].join('|');
+}

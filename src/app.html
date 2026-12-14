@@ -8,7 +8,10 @@
       // Apply the saved theme before first paint, so dark mode never flashes white.
       try {
         var saved = JSON.parse(localStorage.getItem('atlas:app') || 'null');
-        if (saved && saved.data && saved.data.theme === 'dark') document.documentElement.classList.add('dark');
+        var choice = saved && saved.data && saved.data.theme;
+        // Auto (or no choice yet) follows the device.
+        var dark = choice === 'dark' || (choice !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.classList.add('dark');
       } catch (e) {}
     </script>
     %sveltekit.head%

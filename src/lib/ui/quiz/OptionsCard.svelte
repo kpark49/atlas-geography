@@ -1,114 +1,52 @@
 <script lang="ts">
-  import { LEVELS, REGIONS, type Level, type Region } from '#lib/games/quiz.ts';
-  import type { ThemeName } from '#lib/map/palette.ts';
-  import type { QuizSettings } from '#lib/state/settings.ts';
-
+  /** The quiz sidebar: settings button, score, streak and best, and Restart. */
   interface Props {
-    settings: QuizSettings;
-    theme: ThemeName;
     score: string;
     streak: number;
     best: number;
-    hidden: boolean;
     element?: HTMLElement;
-    onChange: (patch: Partial<QuizSettings>) => void;
-    onTheme: () => void;
-    onToggleHidden: () => void;
+    onSettings: () => void;
     onRestart: () => void;
   }
 
-  let {
-    settings,
-    theme,
-    score,
-    streak,
-    best,
-    hidden,
-    element = $bindable(),
-    onChange,
-    onTheme,
-    onToggleHidden,
-    onRestart,
-  }: Props = $props();
-
-  const LEVEL_LABELS: Record<Level, string> = { Easy: 'Easy', Normal: 'Norm', Hard: 'Hard' };
+  let { score, streak, best, element = $bindable(), onSettings, onRestart }: Props = $props();
 </script>
 
-<section class="card" bind:this={element} aria-label="Quiz and options">
+<section class="card" bind:this={element} aria-label="Quiz">
   <header class="head">
-    <h2>Quiz &amp; Options</h2>
-    <button class="btn small" aria-expanded={!hidden} aria-controls="quiz-options" onclick={onToggleHidden}>
-      {hidden ? 'Show' : 'Hide'}
+    <h2>Quiz</h2>
+    <button class="btn gear" aria-label="Settings" title="Settings" aria-haspopup="dialog" onclick={onSettings}>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+        <path
+          d="M10.3 2h3.4l.5 2.6a7.6 7.6 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.8a7.6 7.6 0 0 1 0 2.2l2 1.8-1.7 2.9-2.5-.9a7.6 7.6 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a7.6 7.6 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.8a7.6 7.6 0 0 1 0-2.2l-2-1.8 1.7-2.9 2.5.9a7.6 7.6 0 0 1 1.9-1.1z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linejoin="round"
+        />
+        <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.4" />
+      </svg>
+      <span>Settings</span>
     </button>
   </header>
-
-  <div class="body" id="quiz-options" hidden={hidden}>
-    <div class="row">
-      <span id="view-label">View</span>
-      <div class="segmented" role="group" aria-labelledby="view-label">
-        <button class="btn" aria-pressed={settings.view === 'map'} onclick={() => onChange({ view: 'map' })}>Map</button>
-        <button class="btn" aria-pressed={settings.view === 'globe'} onclick={() => onChange({ view: 'globe' })}>Globe</button>
-      </div>
-    </div>
-    <div class="row">
-      <span>Islands</span>
-      <button class="btn" aria-pressed={settings.panels} onclick={() => onChange({ panels: !settings.panels })}>
-        Panels {settings.panels ? 'On' : 'Off'}
-      </button>
-    </div>
-    <div class="row">
-      <label for="region">Region</label>
-      <select id="region" value={settings.region} onchange={(e) => onChange({ region: e.currentTarget.value as Region })}>
-        {#each REGIONS as region (region)}
-          <option value={region}>{region}</option>
-        {/each}
-      </select>
-    </div>
-    <div class="row">
-      <span id="level-label">Level</span>
-      <div class="segmented" role="group" aria-labelledby="level-label">
-        {#each LEVELS as level (level)}
-          <button class="btn" aria-pressed={settings.level === level} onclick={() => onChange({ level })}>
-            {LEVEL_LABELS[level]}
-          </button>
-        {/each}
-      </div>
-    </div>
-    <div class="row">
-      <span>Hints</span>
-      <button class="btn" aria-pressed={settings.hints} onclick={() => onChange({ hints: !settings.hints })}>
-        Hints {settings.hints ? 'On' : 'Off'}
-      </button>
-    </div>
-    <div class="row">
-      <span>Theme</span>
-      <button class="btn" aria-pressed={theme === 'dark'} onclick={onTheme}>Dark {theme === 'dark' ? 'On' : 'Off'}</button>
-    </div>
-    <div class="row">
-      <span>Audio</span>
-      <button class="btn" aria-pressed={settings.sound} onclick={() => onChange({ sound: !settings.sound })}>
-        Sound {settings.sound ? 'On' : 'Off'}
-      </button>
-    </div>
-  </div>
-
-  <footer class="foot">
+  <div class="foot">
     <dl class="stats">
       <div><dt>Score</dt><dd>{score}</dd></div>
       <div><dt>Streak</dt><dd>{streak}</dd></div>
       <div><dt>Best</dt><dd>{best}</dd></div>
     </dl>
     <button class="btn wide" onclick={onRestart}>Restart round</button>
-  </footer>
+  </div>
 </section>
 
 <style>
   .card {
     position: absolute;
-    z-index: 2;
+    /* Above the effects layer, so map dots and ripples never show through it. */
+    z-index: 4;
     top: 12px;
     right: 16px;
-    width: 240px;
+    width: 220px;
     background: var(--surface);
     border: 1px solid var(--ink);
   }
@@ -117,6 +55,7 @@
     justify-content: space-between;
     align-items: center;
     padding: 8px 10px;
+    border-bottom: 1px solid var(--divider);
   }
   h2 {
     margin: 0;
@@ -124,59 +63,16 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
-  .btn.small {
-    padding: 3px 7px;
-  }
-  .body {
-    border-top: 1px solid var(--divider);
-    padding: 10px 10px 0;
-  }
-  .body[hidden] {
-    display: none;
-  }
-  .row {
-    display: flex;
-    justify-content: space-between;
+  .gear {
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 10px;
-    font: 400 11px var(--mono);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--dim);
+    gap: 6px;
+    padding: 4px 8px;
   }
-  .segmented {
-    display: flex;
-  }
-  .segmented .btn {
-    padding: 5px 6px;
-    font-size: 10px;
-  }
-  .segmented .btn + .btn {
-    border-left: 0;
-  }
-  .segmented .btn[aria-pressed='true'] + .btn {
-    border-left: 0;
-  }
-  /* Keep the selected segment's left edge blue. */
-  .segmented .btn[aria-pressed='true'] {
-    position: relative;
-    box-shadow: -1px 0 0 var(--sky);
-  }
-  .segmented .btn:first-child[aria-pressed='true'] {
-    box-shadow: none;
-  }
-  select {
-    font: 400 11px var(--mono);
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--ink);
-    padding: 5px;
-    width: 130px;
-    border-radius: 0;
+  .gear svg {
+    display: block;
   }
   .foot {
-    border-top: 1px solid var(--divider);
     padding: 10px;
   }
   .stats {
@@ -209,7 +105,7 @@
       top: auto;
       bottom: 12px;
       right: 12px;
-      width: 220px;
+      width: 200px;
     }
   }
 </style>

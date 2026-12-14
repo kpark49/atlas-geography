@@ -1,17 +1,13 @@
 /**
- * The click-the-country quiz as pure functions. No DOM, timers or audio:
- * the page calls these and renders the result.
+ * The map quiz as pure functions. No DOM, timers or audio: the page calls
+ * these and renders the result. The same rules serve both question types
+ * (click the country, type the name).
  */
 import type { Continent } from '#lib/countries.ts';
+import { inLevel, type Level } from './fame';
+import { inRegions, type RegionChip } from './regions';
 
-export type Region = 'All' | Continent;
-export type Level = 'Easy' | 'Normal' | 'Hard';
-
-export const REGIONS: readonly Region[] = ['All', 'Africa', 'Asia', 'Europe', 'N. America', 'S. America', 'Oceania'];
-export const LEVELS: readonly Level[] = ['Easy', 'Normal', 'Hard'];
-
-/** Minimum country area (steradians) per level. Hard includes everything. */
-const LEVEL_MIN_AREA: Record<Level, number> = { Easy: 0.004, Normal: 0.0005, Hard: 0 };
+export { LEVELS, type Level } from './fame';
 
 export interface QuizCountry {
   index: number;
@@ -27,30 +23,53 @@ export interface LogEntry {
   correct: boolean;
 }
 
+export interface Question {
+  country: QuizCountry;
+  /** A missed country asked again at the end of the round: practice, not scored. */
+  review: boolean;
+}
+
+export interface RoundRules {
+  /** Tries per question: 1, 2 or 3. */
+  attempts: number;
+  /** Ask each missed country once more at the end of the round. */
+  reask: boolean;
+  /** The name used in the log and labels (the full name when typing). */
+  nameOf: (country: QuizCountry) => string;
+}
+
 export interface RoundState {
-  /** Countries still to ask, last one next. */
-  queue: QuizCountry[];
+  rules: RoundRules;
+  /** Questions still to ask, last one next. */
+  queue: Question[];
+  question: Question | null;
+  /** The current question's country (null once the round is over). */
   target: QuizCountry | null;
-  /** Question number (1-based) and round size. */
+  /** Question number (1-based) and round size, review questions included. */
   number: number;
   size: number;
+  /** Scored questions only. */
   correct: number;
   answered: number;
   streak: number;
   best: number;
+  /** Review questions asked, and how many were right. */
+  reviewAsked: number;
+  reviewCorrect: number;
+  /** Wrong tries used on the current question. */
+  wrongTries: number;
   /** Country index -> mark. Targets you found are correct; targets you missed are wrong. */
   marks: Map<number, 'correct' | 'wrong'>;
   /** Newest first. */
   log: LogEntry[];
-  /** True between an answer and the next question. */
+  /** True between the end of a question and the next one. */
   locked: boolean;
 }
 
-export function buildPool(countries: readonly QuizCountry[], region: Region, level: Level): QuizCountry[] {
-  const minArea = LEVEL_MIN_AREA[level];
-  return countries.filter(
-    (c) => c.playable && (region === 'All' || c.continent === region) && (level === 'Hard' || c.area > minArea),
-  );
+export const DEFAULT_RULES: RoundRules = { attempts: 1, reask: false, nameOf: (c) => c.name };
+
+export function buildPool(countries: readonly QuizCountry[], regions: readonly RegionChip[], level: Level): QuizCountry[] {
+  return countries.filter((c) => c.playable && inRegions(c, regions) && inLevel(c.id, level));
 }
 
 export function shuffle<T>(items: readonly T[], random: () => number = Math.random): T[] {
@@ -63,9 +82,16 @@ export function shuffle<T>(items: readonly T[], random: () => number = Math.rand
 }
 
 /** Start a round. `best` carries over between rounds. */
-export function startRound(pool: readonly QuizCountry[], best: number, random: () => number = Math.random): RoundState {
+export function startRound(
+  pool: readonly QuizCountry[],
+  best: number,
+  rules: RoundRules = DEFAULT_RULES,
+  random: () => number = Math.random,
+): RoundState {
   const round: RoundState = {
-    queue: shuffle(pool, random),
+    rules,
+    queue: shuffle(pool, random).map((country) => ({ country, review: false })),
+    question: null,
     target: null,
     number: 0,
     size: pool.length,
@@ -73,6 +99,9 @@ export function startRound(pool: readonly QuizCountry[], best: number, random: (
     answered: 0,
     streak: 0,
     best,
+    reviewAsked: 0,
+    reviewCorrect: 0,
+    wrongTries: 0,
     marks: new Map(),
     log: [],
     locked: false,
@@ -82,54 +111,99 @@ export function startRound(pool: readonly QuizCountry[], best: number, random: (
 
 export function nextQuestion(round: RoundState): RoundState {
   const queue = round.queue.slice();
-  const target = queue.pop() ?? null;
-  return { ...round, queue, target, number: target ? round.number + 1 : round.number, locked: false };
+  const question = queue.pop() ?? null;
+  return {
+    ...round,
+    queue,
+    question,
+    target: question?.country ?? null,
+    number: question ? round.number + 1 : round.number,
+    wrongTries: 0,
+    locked: false,
+  };
 }
 
 export function isComplete(round: RoundState): boolean {
   return round.target === null;
 }
 
+/** What the player gave: a country, or typed text that names no country. */
+export type Guess = { kind: 'country'; country: QuizCountry } | { kind: 'unknown'; text: string };
+
 export type AnswerResult =
   /** Ocean, a territory, or input while locked: nothing counted. */
   | { kind: 'ignored' }
-  | { kind: 'correct'; target: QuizCountry }
-  | { kind: 'wrong'; target: QuizCountry; clicked: QuizCountry };
+  | { kind: 'correct'; target: QuizCountry; review: boolean; firstTry: boolean }
+  /** Wrong, with tries left: nothing revealed yet. */
+  | { kind: 'retry'; target: QuizCountry; guess: Guess; triesLeft: number }
+  /** Wrong on the last try, or out of time: the answer is revealed. */
+  | { kind: 'miss'; target: QuizCountry; guess: Guess | null; review: boolean };
 
-/** Answer the current question with the clicked country (or null for nothing). */
-export function answer(round: RoundState, clicked: QuizCountry | null): { round: RoundState; result: AnswerResult } {
-  const target = round.target;
-  if (!target || round.locked || !clicked || !clicked.playable) return { round, result: { kind: 'ignored' } };
-  const marks = new Map(round.marks);
-  if (clicked.index === target.index) {
-    const streak = round.streak + 1;
-    marks.set(target.index, 'correct');
+function guessName(round: RoundState, guess: Guess): string {
+  return guess.kind === 'country' ? round.rules.nameOf(guess.country) : `“${guess.text.trim()}”`;
+}
+
+/** Answer the current question. */
+export function answer(round: RoundState, guess: Guess | null): { round: RoundState; result: AnswerResult } {
+  const question = round.question;
+  if (!question || round.locked || !guess || (guess.kind === 'country' && !guess.country.playable)) {
+    return { round, result: { kind: 'ignored' } };
+  }
+  const target = question.country;
+  const name = round.rules.nameOf(target);
+  if (guess.kind === 'country' && guess.country.index === target.index) {
+    const marks = new Map(round.marks).set(target.index, 'correct');
+    const log = [{ text: `✓ ${name}`, correct: true }, ...round.log];
+    const firstTry = round.wrongTries === 0;
+    if (question.review) {
+      const next = { ...round, marks, log, reviewAsked: round.reviewAsked + 1, reviewCorrect: round.reviewCorrect + 1, locked: true };
+      return { round: next, result: { kind: 'correct', target, review: true, firstTry } };
+    }
+    // Only a first-try answer grows the streak; a wrong try has already reset it.
+    const streak = firstTry ? round.streak + 1 : round.streak;
+    const best = Math.max(round.best, streak);
+    const next = { ...round, marks, log, correct: round.correct + 1, answered: round.answered + 1, streak, best, locked: true };
+    return { round: next, result: { kind: 'correct', target, review: false, firstTry } };
+  }
+
+  const wrongTries = round.wrongTries + 1;
+  const streak = question.review ? round.streak : 0;
+  if (wrongTries < round.rules.attempts) {
+    const log = [{ text: `✗ ${guessName(round, guess)}`, correct: false }, ...round.log];
     return {
-      round: {
-        ...round,
-        correct: round.correct + 1,
-        answered: round.answered + 1,
-        streak,
-        best: Math.max(round.best, streak),
-        marks,
-        log: [{ text: `✓ ${target.name}`, correct: true }, ...round.log],
-        locked: true,
-      },
-      result: { kind: 'correct', target },
+      round: { ...round, wrongTries, streak, log },
+      result: { kind: 'retry', target, guess, triesLeft: round.rules.attempts - wrongTries },
     };
   }
-  marks.set(target.index, 'wrong');
-  return {
-    round: {
-      ...round,
-      answered: round.answered + 1,
-      streak: 0,
-      marks,
-      log: [{ text: `✗ ${clicked.name} → ${target.name}`, correct: false }, ...round.log],
-      locked: true,
-    },
-    result: { kind: 'wrong', target, clicked },
-  };
+  return miss({ ...round, wrongTries, streak }, guess);
+}
+
+/** The time ran out on the current question: a miss, with the answer revealed. */
+export function timeUp(round: RoundState): { round: RoundState; result: AnswerResult } {
+  if (!round.question || round.locked) return { round, result: { kind: 'ignored' } };
+  return miss({ ...round, streak: round.question.review ? round.streak : 0 }, null);
+}
+
+function miss(round: RoundState, guess: Guess | null): { round: RoundState; result: AnswerResult } {
+  const question = round.question!;
+  const target = question.country;
+  const name = round.rules.nameOf(target);
+  const marks = new Map(round.marks).set(target.index, 'wrong');
+  const text = guess ? `✗ ${guessName(round, guess)} → ${name}` : `✗ Time → ${name}`;
+  const log = [{ text, correct: false }, ...round.log];
+  if (question.review) {
+    // A review miss is not asked again.
+    const next = { ...round, marks, log, reviewAsked: round.reviewAsked + 1, locked: true };
+    return { round: next, result: { kind: 'miss', target, guess, review: true } };
+  }
+  let { queue, size } = round;
+  if (round.rules.reask) {
+    // Asked again at the very end (the queue is popped from its end).
+    queue = [{ country: target, review: true }, ...queue];
+    size += 1;
+  }
+  const next = { ...round, marks, log, queue, size, answered: round.answered + 1, locked: true };
+  return { round: next, result: { kind: 'miss', target, guess, review: false } };
 }
 
 /**

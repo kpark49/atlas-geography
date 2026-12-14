@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { COUNTRIES } from '#lib/countries.ts';
   import { playCorrect, playWrong } from '#lib/audio/tones.ts';
+  import { NameMatcher } from '#lib/games/names.ts';
   import {
     answer,
     buildPool,
@@ -9,25 +10,33 @@
     letterHint,
     nextQuestion,
     startRound,
+    timeUp,
+    type AnswerResult,
+    type Guess,
     type QuizCountry,
+    type RoundRules,
     type RoundState,
   } from '#lib/games/quiz.ts';
   import type { RippleAnchor } from '#lib/map/effects.ts';
   import type { Rect } from '#lib/map/flatMap.ts';
   import { loadIslandPanels, type IslandPanel } from '#lib/map/islandPanels.ts';
   import { loadMapData } from '#lib/map/mapData.ts';
-  import { PALETTES, type ThemeName } from '#lib/map/palette.ts';
+  import { PALETTES, type Mark, type ThemeName } from '#lib/map/palette.ts';
   import { MapStage, type ViewMode } from '#lib/map/stage.ts';
   import {
     appSettingsSchema,
+    bestTimeKey,
     quizSettingsSchema,
     quizStatsSchema,
     type QuizSettings,
     type QuizStats,
+    type ThemeChoice,
   } from '#lib/state/settings.ts';
   import { store } from '#lib/state/storage.ts';
+  import { applyTheme, watchDeviceTheme } from '#lib/state/theme.ts';
   import IslandPanels from './IslandPanels.svelte';
   import OptionsCard from './OptionsCard.svelte';
+  import SettingsDialog from './SettingsDialog.svelte';
 
   /** Pause after an answer before the next question (ms): short, so fast players keep their rhythm. */
   const FEEDBACK_DELAY = 100;
@@ -41,24 +50,46 @@
   const ANSWER_RIPPLE_LIFE = 2600;
   const MISS_RIPPLE_LIFE = 900;
   const TICKER_LINES = 6;
+  /** With "Fade", how long an answered country keeps its color (ms). */
+  const FADE_AFTER = 2500;
+  /** How long the text box flashes red after a wrong typed answer (ms). */
+  const FLASH_MS = 450;
+  /** Settings that apply at once; changing any other one restarts the round. */
+  const LIVE_SETTINGS: readonly (keyof QuizSettings)[] = ['view', 'hints', 'panels', 'panelsOpen', 'sound', 'answered'];
 
   let settings = $state<QuizSettings>(quizSettingsSchema.defaults());
   let stats = $state<QuizStats>(quizStatsSchema.defaults());
+  let themeChoice = $state<ThemeChoice>('auto');
   let theme = $state<ThemeName>('light');
   let round = $state.raw<RoundState | null>(null);
   let status = $state<'loading' | 'ready' | 'error'>('loading');
   let errorMessage = $state('');
-  let cardHidden = $state(false);
+  let settingsDialog: SettingsDialog;
+  /** When the settings window opened, so the timers can skip the time it was open. */
+  let pausedAt: number | null = null;
   let panelsOpen = $state<boolean[]>([true, true]);
   let panels = $state.raw<IslandPanel[]>([]);
   let mapHover = $state<number | null>(null);
   let panelHover = $state<number | null>(null);
+  /** Answered countries already faded back to blank (with "Fade"). */
+  let faded = $state.raw<ReadonlySet<number>>(new Set());
+  /** Typed-answer box. */
+  let typed = $state('');
+  let flashing = $state(false);
+  /** Ticks while a timer runs, so the countdown bar and stopwatch redraw. */
+  let now = $state(0);
+  /** When the current question's time runs out, and when the round started and ended (performance.now()). */
+  let deadline = $state(0);
+  let roundStartedAt = $state(0);
+  let roundTime = $state<number | null>(null);
+  let newBestTime = $state(false);
 
   let mapCanvas: HTMLCanvasElement;
   let globeCanvas: HTMLCanvasElement;
   let effectsCanvas: HTMLCanvasElement;
   let inputLayer: HTMLElement;
   let header: HTMLElement;
+  let answerBox: HTMLInputElement | undefined = $state();
   let card: HTMLElement | undefined = $state();
   let panelsView: IslandPanels | undefined = $state();
   const markers = $state({}) as Record<'N' | 'S' | 'E' | 'W', HTMLElement>;
@@ -66,11 +97,37 @@
   let stage: MapStage | null = null;
   let quizCountries: QuizCountry[] = [];
   let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
+  let flashTimer: ReturnType<typeof setTimeout> | null = null;
+  let fadeTimers: ReturnType<typeof setTimeout>[] = [];
+  let clock: ReturnType<typeof setInterval> | null = null;
+  const matcher = new NameMatcher(COUNTRIES.filter((c) => c.playable));
 
   const palette = $derived(PALETTES[theme]);
+  const typing = $derived(settings.questionType === 'type');
   const showPanels = $derived(status === 'ready' && settings.panels && settings.view === 'map' && panels.length > 0);
   const ticker = $derived(round ? round.log.slice(0, TICKER_LINES) : []);
   const bottomInset = $derived(card ? card.offsetHeight + 20 : 10);
+  const noRegions = $derived(settings.regions.length === 0);
+  const asking = $derived(round !== null && !isComplete(round));
+  const triesLeft = $derived(round ? settings.attempts - round.wrongTries : 0);
+  const timeLeft = $derived(settings.timer === 'question' && asking && deadline ? Math.max(0, deadline - now) : 0);
+  const bestTime = $derived(stats.bestTimes[bestTimeKey(settings)] ?? null);
+  /** What the map shows: answered marks (minus faded ones), and the country to name. */
+  const displayMarks = $derived.by(() => {
+    const marks = new Map<number, Mark>();
+    if (!round) return marks;
+    for (const [index, mark] of round.marks) if (!faded.has(index)) marks.set(index, mark);
+    if (typing && round.target && !round.locked) marks.set(round.target.index, 'target');
+    return marks;
+  });
+
+  const fullName = (country: QuizCountry) => COUNTRIES[country.index].fullName;
+  const nameOf = (country: QuizCountry) => (typing ? fullName(country) : country.name);
+
+  function formatTime(ms: number): string {
+    const seconds = Math.floor(ms / 1000);
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
 
   /* ---------- layout ---------- */
 
@@ -92,60 +149,169 @@
 
   /* ---------- the round ---------- */
 
-  function clearFeedbackTimer(): void {
+  function clearTimers(): void {
     if (feedbackTimer) clearTimeout(feedbackTimer);
     feedbackTimer = null;
+    for (const timer of fadeTimers) clearTimeout(timer);
+    fadeTimers = [];
+  }
+
+  function rules(): RoundRules {
+    return { attempts: settings.attempts, reask: settings.afterMiss === 'reask', nameOf };
   }
 
   function restart(): void {
     // Cancels a pending "next question", so restarting mid-pause never skips one.
-    clearFeedbackTimer();
-    round = startRound(buildPool(quizCountries, settings.region, settings.level), stats.bestStreak);
-    stage?.setMarks(round.marks);
+    clearTimers();
+    // A restart from the settings window starts its timers fresh when the window closes.
+    if (pausedAt !== null) pausedAt = performance.now();
+    faded = new Set();
+    roundTime = null;
+    newBestTime = false;
     stage?.clearRipples();
-    questionShownAt = performance.now();
+    if (noRegions) {
+      // Nothing to ask until a region is picked.
+      round = null;
+      stage?.setMarks(new Map());
+      stage?.setBeacon(null);
+      return;
+    }
+    round = startRound(buildPool(quizCountries, settings.regions, settings.level), stats.bestStreak, rules());
+    roundStartedAt = performance.now();
+    beginQuestion();
   }
 
   function advance(): void {
     feedbackTimer = null;
     if (!round) return;
     round = nextQuestion(round);
-    questionShownAt = performance.now();
-    if (isComplete(round)) saveStats({ ...stats, roundsCompleted: stats.roundsCompleted + 1 });
+    if (isComplete(round)) finishRound();
+    beginQuestion();
   }
 
-  function handlePick(index: number | null, anchor: RippleAnchor): void {
-    if (!round || !stage || isComplete(round) || round.locked) return;
-    const now = performance.now();
-    // A click that began before this question appeared, or lands right after it, was meant for the last one.
-    if (lastPressAt < questionShownAt || now - questionShownAt < CLICK_GUARD) return;
-    const clicked = index === null ? null : quizCountries[index];
-    const outcome = answer(round, clicked);
-    if (outcome.result.kind === 'ignored') {
-      stage.addRipple({ anchor, start: now, life: MISS_RIPPLE_LIFE, color: palette.muted });
-      return;
+  /** Set up the map, timer and text box for the current question. */
+  function beginQuestion(): void {
+    questionShownAt = performance.now();
+    typed = '';
+    deadline = settings.timer === 'question' && round && !isComplete(round) ? questionShownAt + settings.questionSeconds * 1000 : 0;
+    now = questionShownAt;
+    const target = round?.target ?? null;
+    if (typing && target) {
+      const index = target.index;
+      stage?.setBeacon(index, [() => (showPanels ? (panelsView?.dotOnScreen(index) ?? null) : null)]);
+      stage?.focus(index);
+      void tick().then(() => answerBox?.focus());
+    } else {
+      stage?.setBeacon(null);
     }
-    round = outcome.round;
-    stage.setMarks(round.marks);
-    const result = outcome.result;
+  }
+
+  function finishRound(): void {
+    if (!round) return;
+    const next: QuizStats = { ...stats, roundsCompleted: stats.roundsCompleted + 1 };
+    if (settings.timer === 'round' && round.answered > 0) {
+      roundTime = performance.now() - roundStartedAt;
+      const key = bestTimeKey(settings);
+      const previous = stats.bestTimes[key];
+      if (previous === undefined || roundTime < previous) {
+        newBestTime = previous !== undefined;
+        next.bestTimes = { ...stats.bestTimes, [key]: roundTime };
+      }
+    }
+    saveStats(next);
+  }
+
+  /** Where a country is for ripples: its island-panel dot when the panel shows it, else its place on the map. */
+  function anchorOf(index: number): RippleAnchor {
+    const dot = showPanels ? panelsView?.dotOnScreen(index) : null;
+    return dot ? { kind: 'screen', ...dot } : stage!.anchorFor(index);
+  }
+
+  /** Apply an answer to the round. `at` is where the player clicked, if they did. */
+  function submit(guess: Guess, at: RippleAnchor | null): void {
+    if (!round || !stage || isComplete(round) || round.locked) return;
+    show(answer(round, guess), at);
+  }
+
+  /** Show what an answer (or time running out) did: ripples, sounds, and the next question. */
+  function show({ round: next, result }: { round: RoundState; result: AnswerResult }, clickedAt: RippleAnchor | null): void {
+    if (!stage || result.kind === 'ignored') return;
+    const startedAt = performance.now();
+    round = next;
+    const guessAnchor = (guess: Guess | null) => (guess?.kind === 'country' ? anchorOf(guess.country.index) : null);
     if (result.kind === 'correct') {
-      stage.addRipple({ anchor, start: now, life: ANSWER_RIPPLE_LIFE, color: palette.correct, label: `✓ ${result.target.name}` });
+      stage.addRipple({ anchor: clickedAt ?? anchorOf(result.target.index), start: startedAt, life: ANSWER_RIPPLE_LIFE, color: palette.correct, label: `✓ ${nameOf(result.target)}` });
       if (settings.sound) playCorrect();
     } else {
-      stage.addRipple({ anchor, start: now, life: ANSWER_RIPPLE_LIFE, color: palette.wrong, label: `✗ ${result.clicked.name}` });
-      const dot = showPanels ? panelsView?.dotOnScreen(result.target.index) : null;
-      stage.addRipple({
-        anchor: dot ? { kind: 'screen', ...dot } : stage.anchorFor(result.target.index),
-        labelBelow: anchor.kind === 'screen',
-        start: now + TARGET_RIPPLE_DELAY,
-        life: ANSWER_RIPPLE_LIFE,
-        color: palette.correct,
-        label: `→ ${result.target.name}`,
-      });
+      const at = clickedAt ?? guessAnchor(result.guess);
+      if (at && result.guess?.kind === 'country') {
+        stage.addRipple({ anchor: at, start: startedAt, life: ANSWER_RIPPLE_LIFE, color: palette.wrong, label: `✗ ${nameOf(result.guess.country)}` });
+      }
+      if (result.kind === 'miss') {
+        stage.addRipple({
+          anchor: anchorOf(result.target.index),
+          labelBelow: at?.kind === 'screen',
+          start: startedAt + (at ? TARGET_RIPPLE_DELAY : 0),
+          life: ANSWER_RIPPLE_LIFE,
+          color: palette.correct,
+          label: `→ ${nameOf(result.target)}`,
+        });
+      }
+      if (typing) flash();
       if (settings.sound) playWrong();
     }
     if (round.best > stats.bestStreak) saveStats({ ...stats, bestStreak: round.best });
+    if (result.kind === 'retry') return;
+    if (settings.answered === 'fade') fadeLater(result.target.index);
+    deadline = 0;
     feedbackTimer = setTimeout(advance, FEEDBACK_DELAY);
+  }
+
+  function handlePick(index: number | null, anchor: RippleAnchor): void {
+    // In Type the name, the map is only for looking.
+    if (typing || !round || !stage || isComplete(round) || round.locked) return;
+    const pressedAt = performance.now();
+    // A click that began before this question appeared, or lands right after it, was meant for the last one.
+    if (lastPressAt < questionShownAt || pressedAt - questionShownAt < CLICK_GUARD) return;
+    const clicked = index === null ? null : quizCountries[index];
+    if (!clicked || !clicked.playable) {
+      // Open ocean or a territory doesn't use a try.
+      stage.addRipple({ anchor, start: pressedAt, life: MISS_RIPPLE_LIFE, color: palette.muted });
+      return;
+    }
+    submit({ kind: 'country', country: clicked }, anchor);
+  }
+
+  function handleTyped(event: SubmitEvent): void {
+    event.preventDefault();
+    if (!round || round.locked) return;
+    const match = matcher.match(typed, settings.typing);
+    if (match.kind === 'empty') return;
+    const guess: Guess = match.kind === 'country' ? { kind: 'country', country: quizCountries[match.index] } : { kind: 'unknown', text: typed };
+    submit(guess, null);
+  }
+
+  /** Flash the text box red and clear it. */
+  function flash(): void {
+    typed = '';
+    flashing = true;
+    if (flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (flashing = false), FLASH_MS);
+  }
+
+  function fadeLater(index: number): void {
+    fadeTimers.push(setTimeout(() => (faded = new Set([...faded, index])), FADE_AFTER));
+  }
+
+  /** Runs while a timer is on: redraws the countdown and stopwatch, and ends a question when its time is up. */
+  function onClock(): void {
+    // Frozen while the settings window is open.
+    if (pausedAt !== null) return;
+    now = performance.now();
+    if (deadline && now >= deadline && round && !round.locked && !isComplete(round)) {
+      deadline = 0;
+      show(timeUp(round), null);
+    }
   }
 
   /* ---------- settings ---------- */
@@ -158,8 +324,21 @@
   function changeSettings(patch: Partial<QuizSettings>): void {
     settings = { ...settings, ...patch };
     void store.save(quizSettingsSchema, settings);
-    if ('region' in patch || 'level' in patch) restart();
     if (patch.view) void switchView(patch.view);
+    if (patch.answered === 'keep') faded = new Set();
+    if (patch.answered === 'fade' && round) faded = new Set(round.marks.keys());
+    if (patch.view || 'panels' in patch) beginQuestionMap();
+    if (Object.keys(patch).some((key) => !LIVE_SETTINGS.includes(key as keyof QuizSettings))) restart();
+  }
+
+  /** Re-aim the target ring after the view or panels change. */
+  function beginQuestionMap(): void {
+    if (!typing || !round?.target) return;
+    const index = round.target.index;
+    void tick().then(() => {
+      stage?.setBeacon(index, [() => (showPanels ? (panelsView?.dotOnScreen(index) ?? null) : null)]);
+      stage?.focus(index);
+    });
   }
 
   async function switchView(view: ViewMode): Promise<void> {
@@ -171,17 +350,27 @@
     }
   }
 
-  function toggleTheme(): void {
-    theme = theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    void store.save(appSettingsSchema, { theme });
+  function setTheme(choice: ThemeChoice): void {
+    themeChoice = choice;
+    theme = applyTheme(choice);
+    void store.save(appSettingsSchema, { theme: choice });
     stage?.setPalette(PALETTES[theme]);
   }
 
-  async function toggleCard(): Promise<void> {
-    cardHidden = !cardHidden;
-    await tick();
-    stage?.refit();
+  function openSettings(): void {
+    pausedAt = performance.now();
+    settingsDialog.open();
+  }
+
+  function settingsClosed(): void {
+    if (pausedAt !== null) {
+      // Time spent in the settings window doesn't count against the question or the round.
+      const paused = performance.now() - pausedAt;
+      if (deadline) deadline += paused;
+      roundStartedAt += paused;
+      pausedAt = null;
+    }
+    if (typing && asking) answerBox?.focus();
   }
 
   function togglePanel(i: number): void {
@@ -194,12 +383,17 @@
   onMount(() => {
     let cancelled = false;
     theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-    cardHidden = window.innerWidth <= 640;
 
     (async () => {
-      const [savedSettings, savedStats] = await Promise.all([store.load(quizSettingsSchema), store.load(quizStatsSchema)]);
+      const [savedSettings, savedStats, app] = await Promise.all([
+        store.load(quizSettingsSchema),
+        store.load(quizStatsSchema),
+        store.load(appSettingsSchema),
+      ]);
       settings = savedSettings;
       stats = savedStats;
+      themeChoice = app.theme;
+      theme = applyTheme(app.theme);
       const wide = window.innerWidth > 900;
       panelsOpen = savedSettings.panelsOpen.length === 2 ? savedSettings.panelsOpen : [wide, wide];
       await tick();
@@ -237,8 +431,8 @@
             round: () => round,
           };
         }
-        restart();
         if (settings.view === 'globe') await switchView('globe');
+        restart();
       } catch (error) {
         status = 'error';
         errorMessage = error instanceof Error ? error.message : String(error);
@@ -249,11 +443,16 @@
     window.addEventListener('resize', onResize);
     const onPress = () => (lastPressAt = performance.now());
     window.addEventListener('pointerdown', onPress, { capture: true });
+    const stopWatchingTheme = watchDeviceTheme(() => {
+      if (themeChoice === 'auto') setTheme('auto');
+    });
     return () => {
       cancelled = true;
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointerdown', onPress, { capture: true });
-      clearFeedbackTimer();
+      stopWatchingTheme();
+      clearTimers();
+      if (clock) clearInterval(clock);
       stage?.destroy();
     };
   });
@@ -261,42 +460,114 @@
   $effect(() => {
     stage?.setExternalHover(panelHover);
   });
+
+  $effect(() => {
+    // Read the marks first, so this re-runs when they change even before the map exists.
+    const marks = displayMarks;
+    stage?.setMarks(marks);
+  });
+
+  // The clock runs only while a timer is on and a question is being asked.
+  $effect(() => {
+    const running = settings.timer !== 'off' && asking;
+    if (running && !clock) clock = setInterval(onClock, 100);
+    if (!running && clock) {
+      clearInterval(clock);
+      clock = null;
+    }
+  });
 </script>
 
 <div class="quiz">
   <canvas class="layer" bind:this={mapCanvas} aria-hidden="true"></canvas>
   <canvas class="layer" bind:this={globeCanvas} style="display: none" aria-hidden="true"></canvas>
   <canvas class="layer effects" bind:this={effectsCanvas} aria-hidden="true"></canvas>
-  <div class="input" bind:this={inputLayer} role="application" aria-label="World map. Click a country to answer."></div>
+  <div class="input" bind:this={inputLayer} role="application" aria-label={typing ? "World map. The country to name is highlighted." : "World map. Click a country to answer."}></div>
 
   {#each ['N', 'S', 'E', 'W'] as const as direction (direction)}
     <div class="compass" bind:this={markers[direction]} aria-hidden="true">{direction}</div>
   {/each}
 
-  <header class="header" bind:this={header} aria-live="polite">
-    {#if status === 'error'}
-      <small>Map did not load</small>
-      <strong>Please refresh</strong>
-      <small>{errorMessage}</small>
-    {:else if status === 'loading' || !round}
-      <small>Loading atlas…</small>
-    {:else if isComplete(round)}
-      <small>Round complete</small>
-      <strong>{round.correct} / {round.answered}</strong>
-      <small>Restart to play again</small>
-    {:else if round.target}
-      <small>Click on</small>
-      <strong>{round.target.name}</strong>
-      <small>
-        {round.number} / {round.size}
-        {#if settings.hints}· {letterHint(round.target.name)} · {round.target.continent}{/if}
-      </small>
+  <header class="header" bind:this={header}>
+    <div aria-live="polite">
+      {#if status === 'error'}
+        <small>Map did not load</small>
+        <strong>Please refresh</strong>
+        <small>{errorMessage}</small>
+      {:else if status === 'loading'}
+        <small>Loading atlas…</small>
+      {:else if noRegions}
+        <small>No regions selected</small>
+        <strong class="ask">Pick at least one region</strong>
+      {:else if !round || round.size === 0}
+        <small>No countries</small>
+        <strong class="ask">Nothing to ask</strong>
+        <small>Pick more regions or a bigger level</small>
+      {:else if isComplete(round)}
+        <small>Round complete</small>
+        <strong>{round.correct} / {round.answered}</strong>
+        {#if round.reviewAsked > 0}
+          <small>Review: {round.reviewCorrect} / {round.reviewAsked} right</small>
+        {/if}
+        {#if roundTime !== null}
+          <small>Time {formatTime(roundTime)} · Best {formatTime(bestTime ?? roundTime)}{newBestTime ? ' · New best' : ''}</small>
+        {/if}
+        <small>Restart to play again</small>
+      {:else if round.target}
+        <small>
+          {#if round.question?.review}<span class="tag">Review</span>{/if}
+          {typing ? 'Type the name' : 'Click on'}
+        </small>
+        {#if typing}
+          <strong class="ask">Name the highlighted country</strong>
+        {:else}
+          <strong>{round.target.name}</strong>
+        {/if}
+        <small>
+          {round.number} / {round.size}
+          {#if triesLeft < settings.attempts}· {triesLeft} {triesLeft === 1 ? 'try' : 'tries'} left{/if}
+          {#if settings.hints}· {letterHint(nameOf(round.target))} · {round.target.continent}{/if}
+        </small>
+      {/if}
+    </div>
+    {#if status === 'ready' && asking && round}
+      {#if typing}
+        <form class="answer" onsubmit={handleTyped}>
+          <input
+            bind:this={answerBox}
+            bind:value={typed}
+            class:flash={flashing}
+            aria-label="Country name"
+            placeholder="Country name"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            enterkeyhint="go"
+          />
+        </form>
+      {/if}
+      {#if settings.timer === 'question'}
+        <div
+          class="countdown"
+          role="progressbar"
+          aria-label="Time left"
+          aria-valuemin={0}
+          aria-valuemax={settings.questionSeconds}
+          aria-valuenow={Math.ceil(timeLeft / 1000)}
+        >
+          <span style:width="{Math.min(100, (timeLeft / (settings.questionSeconds * 1000)) * 100)}%"></span>
+        </div>
+      {:else if settings.timer === 'round'}
+        <small class="clock" aria-hidden="true">
+          {formatTime(Math.max(0, now - roundStartedAt))}{bestTime !== null ? ` · Best ${formatTime(bestTime)}` : ''}
+        </small>
+      {/if}
     {/if}
   </header>
 
   <a class="wordmark" href="/">Atlas</a>
   <ul class="ticker" aria-label="Recent answers">
-    {#each ticker as entry, i (round!.answered - i)}
+    {#each ticker as entry, i (round!.log.length - i)}
       <li style:opacity={(1 - i * 0.17).toFixed(2)} style:color={entry.correct ? palette.correct : palette.wrong}>
         {entry.text}
       </li>
@@ -305,16 +576,19 @@
 
   <OptionsCard
     bind:element={card}
-    {settings}
-    {theme}
     score={round ? `${round.correct}/${round.answered}` : '0/0'}
     streak={round?.streak ?? 0}
     best={Math.max(stats.bestStreak, round?.best ?? 0)}
-    hidden={cardHidden}
-    onChange={changeSettings}
-    onTheme={toggleTheme}
-    onToggleHidden={toggleCard}
+    onSettings={openSettings}
     onRestart={restart}
+  />
+  <SettingsDialog
+    bind:this={settingsDialog}
+    {settings}
+    {themeChoice}
+    onChange={changeSettings}
+    onTheme={setTheme}
+    onClose={settingsClosed}
   />
 
   {#if showPanels}
@@ -322,7 +596,7 @@
       bind:this={panelsView}
       {panels}
       open={panelsOpen}
-      marks={round?.marks ?? new Map()}
+      marks={displayMarks}
       hover={panelHover ?? mapHover}
       {palette}
       {bottomInset}
@@ -404,6 +678,70 @@
     margin: 2px 0 3px;
     overflow-wrap: break-word;
   }
+  .header .ask {
+    font-size: clamp(20px, 2.6vw, 32px);
+  }
+  .tag {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 5px;
+    border: 1px solid var(--sky);
+    color: var(--sky);
+    letter-spacing: 0.12em;
+  }
+  .answer {
+    margin: 8px auto 2px;
+    pointer-events: auto;
+  }
+  .answer input {
+    width: min(280px, 80vw);
+    padding: 8px 10px;
+    font: 500 15px var(--mono);
+    text-align: center;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    outline: none;
+    transition:
+      background 0.15s,
+      border-color 0.15s;
+  }
+  .answer input:focus-visible {
+    border-color: var(--sky);
+    box-shadow: 0 0 0 1px var(--sky);
+  }
+  /* A wrong answer: red, with a short shake (the box also clears). */
+  .answer input.flash {
+    border-color: var(--wrong);
+    box-shadow: 0 0 0 1px var(--wrong);
+    background: color-mix(in srgb, var(--wrong) 14%, var(--surface));
+    animation: shake 0.3s;
+  }
+  @keyframes shake {
+    25% {
+      transform: translateX(-4px);
+    }
+    75% {
+      transform: translateX(4px);
+    }
+  }
+  .countdown {
+    width: min(280px, 80vw);
+    height: 3px;
+    margin: 8px auto 0;
+    background: var(--divider);
+  }
+  .countdown span {
+    display: block;
+    height: 100%;
+    background: var(--sky);
+    transition: width 0.1s linear;
+  }
+  .clock {
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+  }
   .wordmark {
     position: absolute;
     z-index: 2;
@@ -452,6 +790,9 @@
   @media (prefers-reduced-motion: reduce) {
     .ticker li {
       transition: none;
+    }
+    .answer input.flash {
+      animation: none;
     }
   }
 </style>

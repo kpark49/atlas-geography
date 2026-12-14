@@ -4,7 +4,7 @@
  * prepared at build time in a 304 x 170 space and scaled to the panel size.
  */
 import panelsUrl from '#data/generated/panels.json?url';
-import { markFill, type Mark, type MapPalette } from './palette';
+import { markDot, markFill, type Mark, type MapPalette } from './palette';
 
 interface PanelData {
   title: string;
@@ -157,7 +157,7 @@ export class IslandPanelView {
       const hovered = hover === dot.index;
       c.beginPath();
       c.arc(dot.x, dot.y, (hovered ? 4.6 : 3.4) / r, 0, Math.PI * 2);
-      c.fillStyle = mark ? (mark === 'correct' ? palette.correct : palette.wrong) : hovered ? palette.muted : palette.land;
+      c.fillStyle = mark ? markDot(palette, mark) : hovered ? palette.muted : palette.land;
       c.fill();
       c.strokeStyle = palette.ink;
       c.lineWidth = 1.1 / r;

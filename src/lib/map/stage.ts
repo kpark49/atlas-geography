@@ -4,7 +4,7 @@
  * clicks and hovers as country indexes; what they mean is up to the caller.
  */
 import { COUNTRIES } from '#lib/countries.ts';
-import { EffectsLayer, type MapDot, type Ripple, type RippleAnchor } from './effects';
+import { EffectsLayer, type BeaconPoint, type MapDot, type Ripple, type RippleAnchor } from './effects';
 import { FlatMapView, MARKER_OFFSET, type Rect } from './flatMap';
 import type { GlobeView } from './globe';
 import type { MapData } from './mapData';
@@ -34,6 +34,8 @@ export interface StageCallbacks {
 /** Pointer travel (px) after which a press becomes a drag instead of a click. */
 const DRAG_THRESHOLD = 5;
 
+/** How long turning the globe (or panning the map) to a country takes. */
+const FOCUS_MS = 650;
 const isPlayable = (index: number) => COUNTRIES[index]?.playable ?? false;
 const isSmall = (map: MapData, index: number) => Boolean(map.countries[index]?.snap);
 
@@ -68,6 +70,8 @@ export class MapStage {
   private pinch: { distance: number; midX: number; midY: number } | null = null;
   private readonly cleanups: (() => void)[] = [];
   private destroyed = false;
+  /** Turning the globe, or panning the map, to bring a country into view. */
+  private focusMove: { start: number; from: [number, number]; to: [number, number]; done: [number, number] } | null = null;
   /** Countries drawn with a clickable dot on the flat map, and on the globe (which adds the panels' islands). */
   private readonly dotIndexes: number[];
   private readonly globeDotIndexes: number[];
@@ -106,6 +110,7 @@ export class MapStage {
     const input = this.elements.input;
     this.listen(input, 'pointerdown', (e: PointerEvent) => {
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.focusMove = null; // The player takes over.
       try {
         input.setPointerCapture(e.pointerId);
       } catch {
@@ -166,6 +171,7 @@ export class MapStage {
       'wheel',
       (e: WheelEvent) => {
         e.preventDefault();
+        this.focusMove = null;
         // Lines (Firefox mouse wheels) become pixels; trackpad pinches (ctrlKey) send tiny deltas, so boost them.
         const delta = e.deltaY * (e.deltaMode === 1 ? 16 : 1) * (e.ctrlKey ? 4 : 1);
         if (this.mode === 'globe') this.globe?.zoomBy(delta);
@@ -292,6 +298,61 @@ export class MapStage {
   addRipple(ripple: Ripple): void {
     this.effects.add(ripple);
     this.requestFrame();
+  }
+
+  /**
+   * Mark a country with a pulsing ring (the country to name), plus rings at
+   * any extra points (its dot in an island panel). Null clears them.
+   */
+  setBeacon(index: number | null, extra: BeaconPoint[] = []): void {
+    if (index === null) {
+      this.effects.setBeacons([]);
+    } else {
+      const anchor = this.anchorFor(index) as Extract<RippleAnchor, { kind: 'place' }>;
+      this.effects.setBeacons([() => this.projectAnchor(anchor), ...extra]);
+    }
+    this.requestFrame();
+  }
+
+  /** Turn the globe to a country, or pan the map if the country is out of view. */
+  focus(index: number): void {
+    const anchor = this.anchorFor(index) as Extract<RippleAnchor, { kind: 'place' }>;
+    if (this.mode === 'globe') {
+      if (!this.globe) return;
+      const [lon, lat] = this.globe.orientation;
+      // The short way round.
+      const toLon = lon + ((((anchor.lon - lon) % 360) + 540) % 360) - 180;
+      this.focusMove = { start: performance.now(), from: [lon, lat], to: [toLon, anchor.lat], done: [0, 0] };
+    } else {
+      const { area } = this.callbacks.layout();
+      const [x, y] = this.flat.toScreen(anchor.mapX, anchor.mapY);
+      const margin = 40;
+      if (x > area.x0 + margin && x < area.x1 - margin && y > area.y0 + margin && y < area.y1 - margin) return;
+      const dx = (area.x0 + area.x1) / 2 - x;
+      const dy = (area.y0 + area.y1) / 2 - y;
+      this.focusMove = { start: performance.now(), from: [0, 0], to: [dx, dy], done: [0, 0] };
+    }
+    this.requestFrame();
+  }
+
+  /** Advance a focus move; true while it is still going. */
+  private stepFocus(now: number): boolean {
+    const move = this.focusMove;
+    if (!move) return false;
+    const t = Math.min(1, (now - move.start) / FOCUS_MS);
+    const ease = 1 - (1 - t) ** 3;
+    const at = (k: number) => move.from[k] + (move.to[k] - move.from[k]) * ease;
+    if (this.mode === 'globe') {
+      this.globe?.setOrientation(at(0), at(1));
+    } else {
+      // The map pans by the change since the last frame.
+      this.flat.panBy(at(0) - move.done[0], at(1) - move.done[1]);
+      move.done = [at(0), at(1)];
+    }
+    if (t >= 1) this.focusMove = null;
+    this.hoverDirty = true;
+    this.dirty = true;
+    return this.focusMove !== null;
   }
 
   clearRipples(): void {
@@ -451,6 +512,7 @@ export class MapStage {
     let animating = false;
     const elapsed = this.lastFrame ? now - this.lastFrame : 16;
     this.lastFrame = now;
+    if (this.stepFocus(now)) animating = true;
     if (this.mode === 'map' && this.flat.step(elapsed)) {
       animating = true;
       this.dirty = true;

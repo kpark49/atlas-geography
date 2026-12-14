@@ -274,6 +274,16 @@ export class GlobeView {
     this.distance = clamp(this.distance * Math.exp(deltaY * GLOBE_ZOOM_SENSITIVITY), MIN_DISTANCE, MAX_DISTANCE);
   }
 
+  /** The longitude and latitude at the middle of the view. */
+  get orientation(): [number, number] {
+    return [this.longitude, this.latitude];
+  }
+
+  setOrientation(longitude: number, latitude: number): void {
+    this.longitude = longitude;
+    this.latitude = clamp(latitude, -MAX_LATITUDE, MAX_LATITUDE);
+  }
+
   /** Grow the globe's on-screen size by `factor` (a two-finger pinch). */
   scaleBy(factor: number): void {
     const radius = this.screenRadius() * factor;

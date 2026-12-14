@@ -18,6 +18,9 @@ export interface MapPalette {
   wrong: string;
   correctFill: string;
   wrongFill: string;
+  /** The country to name in Type the name: the sky-blue accent. */
+  target: string;
+  targetFill: string;
   labelBox: string;
 }
 
@@ -36,6 +39,8 @@ export const PALETTES: Record<ThemeName, MapPalette> = {
     wrong: '#dc2626',
     correctFill: 'rgba(22,163,74,.48)',
     wrongFill: 'rgba(220,38,38,.45)',
+    target: '#0284c7',
+    targetFill: 'rgba(2,132,199,.5)',
     labelBox: '#ffffff',
   },
   dark: {
@@ -52,13 +57,20 @@ export const PALETTES: Record<ThemeName, MapPalette> = {
     wrong: '#f87171',
     correctFill: 'rgba(74,222,128,.50)',
     wrongFill: 'rgba(248,113,113,.55)',
+    target: '#4cc3fa',
+    targetFill: 'rgba(76,195,250,.55)',
     labelBox: '#222c41',
   },
 };
 
 /** How a country is marked during a round. */
-export type Mark = 'correct' | 'wrong';
+export type Mark = 'correct' | 'wrong' | 'target';
 
 export function markFill(palette: MapPalette, mark: Mark): string {
-  return mark === 'correct' ? palette.correctFill : palette.wrongFill;
+  return mark === 'correct' ? palette.correctFill : mark === 'wrong' ? palette.wrongFill : palette.targetFill;
+}
+
+/** Solid color for a marked dot (tiny countries and island panels). */
+export function markDot(palette: MapPalette, mark: Mark): string {
+  return mark === 'correct' ? palette.correct : mark === 'wrong' ? palette.wrong : palette.target;
 }

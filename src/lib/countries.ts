@@ -11,6 +11,8 @@ export interface Country {
   continent: Continent | null;
   playable: boolean;
   aliases: string[];
+  /** Full proper name (e.g. Democratic Republic of the Congo); the same as `name` unless that is shortened. */
+  fullName: string;
   neighbors: string[];
 }
 
@@ -21,6 +23,7 @@ export const COUNTRIES: readonly Country[] = data.map((entry, index) => ({
   continent: entry.continent as Continent | null,
   playable: entry.playable,
   aliases: 'aliases' in entry && entry.aliases ? entry.aliases : [],
+  fullName: 'fullName' in entry && entry.fullName ? entry.fullName : entry.name,
   neighbors: entry.neighbors,
 }));
 

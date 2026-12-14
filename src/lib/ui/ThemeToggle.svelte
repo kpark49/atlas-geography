@@ -1,11 +1,27 @@
 <script lang="ts">
   // Switches between the light and dark themes, saved with the rest of the app's settings.
+  // While the saved choice is Auto, the page follows the device until this is clicked.
+  import { onMount } from 'svelte';
   import { store } from '#lib/state/storage.ts';
-  import { appSettingsSchema } from '#lib/state/settings.ts';
+  import { appSettingsSchema, type ThemeChoice } from '#lib/state/settings.ts';
+  import { applyTheme, watchDeviceTheme } from '#lib/state/theme.ts';
+
+  let choice: ThemeChoice = 'auto';
+
+  onMount(() => {
+    void store.load(appSettingsSchema).then((saved) => {
+      choice = saved.theme;
+      applyTheme(choice);
+    });
+    return watchDeviceTheme(() => {
+      if (choice === 'auto') applyTheme(choice);
+    });
+  });
 
   function toggle(): void {
-    const dark = document.documentElement.classList.toggle('dark');
-    void store.save(appSettingsSchema, { theme: dark ? 'dark' : 'light' });
+    choice = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+    applyTheme(choice);
+    void store.save(appSettingsSchema, { theme: choice });
   }
 </script>
 
