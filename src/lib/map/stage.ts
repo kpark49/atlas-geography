@@ -9,7 +9,7 @@ import { FlatMapView, MARKER_OFFSET, type Rect } from './flatMap';
 import type { GlobeView } from './globe';
 import type { MapData } from './mapData';
 import type { Mark, MapPalette } from './palette';
-import { dotAt, resolvePick, type SnapPoint } from './picking';
+import { COAST_REACH, dotAt, resolvePick, type SnapPoint } from './picking';
 
 export type ViewMode = 'map' | 'globe';
 type Direction = 'N' | 'S' | 'E' | 'W';
@@ -401,7 +401,7 @@ export class MapStage {
       if (dot !== null) return { index: dot, anchor: this.anchorFor(dot) };
       if (!globe || !lonLat) return null;
       const under = globe.countryAt(lonLat[0], lonLat[1]);
-      const index = resolvePick({
+      let index = resolvePick({
         under,
         underPlayable: under !== null && isPlayable(under),
         underIsSmall: under !== null && isSmall(this.map, under),
@@ -411,6 +411,7 @@ export class MapStage {
           return p.visible ? p : null;
         }),
       });
+      if (index === null && under === null) index = this.playableOrNull(globe.countryNear(lonLat[0], lonLat[1], COAST_REACH));
       return { index, anchor: { kind: 'place', mapX: NaN, mapY: NaN, lon: lonLat[0], lat: lonLat[1] } };
     }
     const dot = dotAt(this.dotPoints(), { x, y });
@@ -418,14 +419,20 @@ export class MapStage {
     if (!this.flat.contains(x, y)) return null;
     const under = this.flat.countryAt(x, y);
     const [mapX, mapY] = this.flat.toMap(x, y);
-    const index = resolvePick({
+    let index = resolvePick({
       under,
       underPlayable: under !== null && isPlayable(under),
       underIsSmall: under !== null && isSmall(this.map, under),
       pointer: { x, y },
       snapPoints: this.snapPoints(null),
     });
+    // On open water just off a coast, the country it belongs to (a territory there means no pick).
+    if (index === null && under === null) index = this.playableOrNull(this.flat.countryNear(x, y, COAST_REACH));
     return { index, anchor: { kind: 'place', mapX, mapY, lon: NaN, lat: NaN } };
+  }
+
+  private playableOrNull(index: number | null): number | null {
+    return index !== null && isPlayable(index) ? index : null;
   }
 
   /** Where each visible map dot is on screen. */

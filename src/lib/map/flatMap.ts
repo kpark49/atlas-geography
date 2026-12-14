@@ -5,6 +5,7 @@
  */
 import type { MapData, MapLevel } from './mapData';
 import { markFill, type Mark, type MapPalette } from './palette';
+import { nearestShape } from './nearestShape';
 
 export interface Rect {
   x0: number;
@@ -299,5 +300,13 @@ export class FlatMapView {
       if (this.hitContext.isPointInPath(level.fills[i], mapX, mapY, 'evenodd')) return i;
     }
     return null;
+  }
+
+  /**
+   * The country (or territory) whose shape comes nearest a screen point, if
+   * one lies within `reach` pixels. For clicks on water just off a coast.
+   */
+  countryNear(x: number, y: number, reach: number): number | null {
+    return nearestShape(this.hitContext, this.level().fills, this.map.countries.map((c) => c.bbox), ...this.toMap(x, y), reach / this.scale);
   }
 }

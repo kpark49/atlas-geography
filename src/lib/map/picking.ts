@@ -43,6 +43,9 @@ export function resolvePick({ under, underPlayable, underIsSmall, pointer, snapP
   return underPlayable ? under : null;
 }
 
+/** A click on open water this close (px) to a country's coast counts as that country (chosen by the owner). */
+export const COAST_REACH = 2;
+
 /** A map dot this close (px) to the pointer is picked before anything else. */
 export const DOT_HIT_RADIUS = 3;
 

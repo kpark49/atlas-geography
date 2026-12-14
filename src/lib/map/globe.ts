@@ -26,6 +26,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { sphereSegments } from './globeLines';
+import { nearestShape } from './nearestShape';
 import globeUrl from '#data/generated/globe.json?url';
 import { markFill, type Mark, type MapPalette } from './palette';
 
@@ -344,6 +345,35 @@ export class GlobeView {
       if (this.hitContext.isPointInPath(this.fills[i], x, y, 'evenodd')) return i;
     }
     return null;
+  }
+
+  /**
+   * The country (or territory) nearest a longitude and latitude, if one lies
+   * within `reach` screen pixels (measured at the globe's middle). Shapes are
+   * redrawn in local degrees, so the reach is round on the globe, not stretched.
+   */
+  countryNear(lon: number, lat: number, reach: number): number | null {
+    const reachDegrees = (reach / this.screenRadius()) * (180 / Math.PI);
+    const cosLat = Math.max(0.15, Math.cos(lat * DEG));
+    const kx = this.data.width / 360;
+    const ky = this.data.height / 180;
+    const x = ((lon + 180) / 360) * this.data.width;
+    const y = ((90 - lat) / 180) * this.data.height;
+    const reachX = (reachDegrees / cosLat) * kx;
+    const reachY = reachDegrees * ky;
+    const toDegrees = new DOMMatrix([cosLat / kx, 0, 0, 1 / ky, 0, 0]);
+    const shapes: Path2D[] = [];
+    const indexes: number[] = [];
+    for (let i = 0; i < this.fills.length; i++) {
+      const [x0, y0, x1, y1] = this.data.bboxes[i];
+      if (x < x0 - reachX || x > x1 + reachX || y < y0 - reachY || y > y1 + reachY) continue;
+      const shape = new Path2D();
+      shape.addPath(this.fills[i], toDegrees);
+      shapes.push(shape);
+      indexes.push(i);
+    }
+    const found = nearestShape(this.hitContext, shapes, null, (x * cosLat) / kx, y / ky, reachDegrees);
+    return found === null ? null : indexes[found];
   }
 
   /** Screen positions of the N, S, E and W markers around the globe's edge. */
