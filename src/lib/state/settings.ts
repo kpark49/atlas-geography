@@ -21,12 +21,12 @@ export const appSettingsSchema: Schema<AppSettings> = {
 };
 
 export type QuestionType = 'click' | 'type';
-export type TimerMode = 'off' | 'question' | 'round';
+/** Off, or a stopwatch on the whole round. */
+export type TimerMode = 'off' | 'round';
 export type AfterMiss = 'move' | 'reask';
 export type AnsweredStyle = 'keep' | 'fade';
 
 export const ATTEMPTS = [1, 2, 3] as const;
-export const QUESTION_SECONDS = [5, 10, 20] as const;
 
 export interface QuizSettings {
   view: 'map' | 'globe';
@@ -35,8 +35,6 @@ export interface QuizSettings {
   questionType: QuestionType;
   attempts: number;
   timer: TimerMode;
-  /** Seconds per question when the timer is per question. */
-  questionSeconds: number;
   afterMiss: AfterMiss;
   typing: Typing;
   answered: AnsweredStyle;
@@ -65,7 +63,6 @@ export const quizSettingsSchema: Schema<QuizSettings> = {
     questionType: 'click',
     attempts: 1,
     timer: 'off',
-    questionSeconds: 10,
     afterMiss: 'move',
     typing: 'Forgiving',
     answered: 'keep',
@@ -91,8 +88,8 @@ export const quizSettingsSchema: Schema<QuizSettings> = {
     level: oneOf(s.level, LEVELS, 'All'),
     questionType: oneOf(s.questionType, ['click', 'type'], 'click'),
     attempts: oneOf(s.attempts, ATTEMPTS, 1),
-    timer: oneOf(s.timer, ['off', 'question', 'round'], 'off'),
-    questionSeconds: oneOf(s.questionSeconds, QUESTION_SECONDS, 10),
+    // The per-question countdown is gone; anyone who used it keeps a timer, as the round stopwatch.
+    timer: (s.timer as string) === 'question' ? 'round' : oneOf(s.timer, ['off', 'round'], 'off'),
     afterMiss: oneOf(s.afterMiss, ['move', 'reask'], 'move'),
     typing: oneOf(s.typing, TYPINGS, 'Forgiving'),
     answered: oneOf(s.answered, ['keep', 'fade'], 'keep'),

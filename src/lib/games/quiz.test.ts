@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COUNTRIES } from '#lib/countries.ts';
 import { FAME_RANKING } from './fame';
-import { answer, buildPool, isComplete, nextQuestion, startRound, timeUp, type Guess, type QuizCountry, type RoundRules } from './quiz';
+import { answer, buildPool, isComplete, nextQuestion, startRound, type Guess, type QuizCountry, type RoundRules } from './quiz';
 import { CONTINENTS, REGION_TREE, SUBREGIONS, continentTick, inRegions, normalizeRegions, partTicked, toggleContinent, togglePart } from './regions';
 
 const country = (index: number, name: string, id = name.slice(0, 3).toUpperCase(), playable = true): QuizCountry => ({
@@ -171,16 +171,6 @@ describe('attempts', () => {
   });
 });
 
-describe('time up', () => {
-  it('counts as a miss with the answer revealed', () => {
-    const round = startRound([france], 0, rules(), () => 0);
-    const { round: after, result } = timeUp(round);
-    expect(result).toMatchObject({ kind: 'miss', guess: null });
-    expect(after.marks.get(france.index)).toBe('wrong');
-    expect(after.log[0].text).toBe('✗ Time → France');
-  });
-});
-
 describe('re-ask', () => {
   it('asks each missed country once more at the end, as unscored practice', () => {
     let round = startRound([france, spain], 0, rules({ reask: true }), () => 0);
@@ -202,9 +192,10 @@ describe('re-ask', () => {
 
   it('does not ask a review miss again', () => {
     let round = startRound([france], 0, rules({ reask: true }), () => 0);
-    round = nextQuestion(timeUp(round).round);
+    const nowhere: Guess = { kind: 'unknown', text: 'Atlantis' };
+    round = nextQuestion(answer(round, nowhere).round);
     expect(round.question?.review).toBe(true);
-    round = timeUp(round).round;
+    round = answer(round, nowhere).round;
     expect(round.size).toBe(2);
     expect(round.reviewAsked).toBe(1);
     expect(isComplete(nextQuestion(round))).toBe(true);

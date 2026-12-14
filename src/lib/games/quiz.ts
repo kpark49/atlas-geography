@@ -136,8 +136,8 @@ export type AnswerResult =
   | { kind: 'correct'; target: QuizCountry; review: boolean; firstTry: boolean }
   /** Wrong, with tries left: nothing revealed yet. */
   | { kind: 'retry'; target: QuizCountry; guess: Guess; triesLeft: number }
-  /** Wrong on the last try, or out of time: the answer is revealed. */
-  | { kind: 'miss'; target: QuizCountry; guess: Guess | null; review: boolean };
+  /** Wrong on the last try: the answer is revealed. */
+  | { kind: 'miss'; target: QuizCountry; guess: Guess; review: boolean };
 
 function guessName(round: RoundState, guess: Guess): string {
   return guess.kind === 'country' ? round.rules.nameOf(guess.country) : `“${guess.text.trim()}”`;
@@ -178,18 +178,12 @@ export function answer(round: RoundState, guess: Guess | null): { round: RoundSt
   return miss({ ...round, wrongTries, streak }, guess);
 }
 
-/** The time ran out on the current question: a miss, with the answer revealed. */
-export function timeUp(round: RoundState): { round: RoundState; result: AnswerResult } {
-  if (!round.question || round.locked) return { round, result: { kind: 'ignored' } };
-  return miss({ ...round, streak: round.question.review ? round.streak : 0 }, null);
-}
-
-function miss(round: RoundState, guess: Guess | null): { round: RoundState; result: AnswerResult } {
+function miss(round: RoundState, guess: Guess): { round: RoundState; result: AnswerResult } {
   const question = round.question!;
   const target = question.country;
   const name = round.rules.nameOf(target);
   const marks = new Map(round.marks).set(target.index, 'wrong');
-  const text = guess ? `✗ ${guessName(round, guess)} → ${name}` : `✗ Time → ${name}`;
+  const text = `✗ ${guessName(round, guess)} → ${name}`;
   const log = [{ text, correct: false }, ...round.log];
   if (question.review) {
     // A review miss is not asked again.

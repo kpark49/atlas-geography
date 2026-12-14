@@ -19,18 +19,20 @@
     type RegionChip,
   } from '#lib/games/regions.ts';
   import type { QuizSettings, ThemeChoice } from '#lib/state/settings.ts';
+  import type { ThemeName } from '#lib/map/palette.ts';
   import Icon from '../Icon.svelte';
   import type { IconName } from '../icons.ts';
 
   interface Props {
     settings: QuizSettings;
-    themeChoice: ThemeChoice;
+    /** The theme showing now (Auto, the first-visit default, resolves to one of these). */
+    theme: ThemeName;
     onChange: (patch: Partial<QuizSettings>) => void;
     onTheme: (choice: ThemeChoice) => void;
     onClose: () => void;
   }
 
-  let { settings, themeChoice, onChange, onTheme, onClose }: Props = $props();
+  let { settings, theme, onChange, onTheme, onClose }: Props = $props();
 
   let dialog: HTMLDialogElement;
 
@@ -47,13 +49,14 @@
   interface Choice {
     value: unknown;
     label: string;
-    help: string;
+    /** Left out where the label says it all. */
+    help?: string;
     icon: IconName;
   }
   interface Setting {
     id: string;
     title: string;
-    help: string;
+    help?: string;
     icon: IconName;
     choices: Choice[];
     current: unknown;
@@ -130,33 +133,16 @@
       {
         id: 'timer',
         title: 'Timer',
-        help: 'Play against the clock, or take your time.',
+        help: 'Challenge yourself by timing your runs.',
         icon: 'timer',
         current: settings.timer,
         pick: set('timer'),
         choices: [
-          { value: 'off', label: 'Off', help: 'No time limit', icon: 'noClock' },
-          { value: 'question', label: 'Question', help: 'A countdown on each question', icon: 'hourglass' },
-          { value: 'round', label: 'Round', help: 'A stopwatch for the whole round', icon: 'stopwatch' },
+          { value: 'off', label: 'Off', help: 'Play at your own pace', icon: 'noClock' },
+          { value: 'round', label: 'On', help: 'A stopwatch, with your best time to beat', icon: 'stopwatch' },
         ],
       },
     );
-    if (settings.timer === 'question') {
-      answering.push({
-        id: 'seconds',
-        title: 'Seconds',
-        help: 'Time for each question. Running out counts as a miss.',
-        icon: 'seconds',
-        nested: true,
-        current: settings.questionSeconds,
-        pick: set('questionSeconds'),
-        choices: [
-          { value: 5, label: '5 seconds', help: 'Quick-fire', icon: 'hourglass' },
-          { value: 10, label: '10 seconds', help: 'Steady', icon: 'hourglass' },
-          { value: 20, label: '20 seconds', help: 'Relaxed', icon: 'hourglass' },
-        ],
-      });
-    }
     answering.push({
       id: 'miss',
       title: 'After a miss',
@@ -196,18 +182,17 @@
           {
             id: 'view',
             title: 'View',
-            help: 'How the world is drawn.',
             icon: 'view',
             current: settings.view,
             pick: set('view'),
             choices: [
-              { value: 'map', label: 'Map', help: 'A flat world map', icon: 'flatMap' },
-              { value: 'globe', label: 'Globe', help: 'A 3D globe you can spin', icon: 'globe' },
+              { value: 'map', label: 'Map', icon: 'flatMap' },
+              { value: 'globe', label: 'Globe', icon: 'globe' },
             ],
           },
           {
             id: 'islands',
-            title: 'Islands',
+            title: 'Island panels',
             help: 'Close-ups of the tiny Caribbean and Pacific countries.',
             icon: 'islands',
             current: settings.panels,
@@ -225,26 +210,23 @@
           {
             id: 'theme',
             title: 'Theme',
-            help: 'Colors of the whole site.',
             icon: 'theme',
-            current: themeChoice,
+            current: theme,
             pick: onTheme,
             choices: [
-              { value: 'light', label: 'Light', help: 'Paper white', icon: 'sun' },
-              { value: 'dark', label: 'Dark', help: 'Night blue', icon: 'moon' },
-              { value: 'auto', label: 'Auto', help: 'Match your device', icon: 'auto' },
+              { value: 'light', label: 'Light', icon: 'sun' },
+              { value: 'dark', label: 'Dark', icon: 'moon' },
             ],
           },
           {
             id: 'sound',
             title: 'Sound',
-            help: 'Short sounds for right and wrong answers.',
             icon: 'sound',
             current: settings.sound,
             pick: set('sound'),
             choices: [
-              { value: true, label: 'On', help: 'Sounds on', icon: 'soundOn' },
-              { value: false, label: 'Off', help: 'Silent', icon: 'soundOff' },
+              { value: true, label: 'On', icon: 'soundOn' },
+              { value: false, label: 'Off', icon: 'soundOff' },
             ],
           },
         ],
@@ -258,6 +240,15 @@
   const askedCount = $derived(
     COUNTRIES.filter((c) => c.playable && inRegions(c, regions) && inLevel(c.id, settings.level)).length,
   );
+
+  const TOTAL = COUNTRIES.filter((c) => c.playable).length;
+
+  /** The All box: ticked when every continent is, half-ticked when some are. */
+  const allTick = $derived.by((): 'all' | 'some' | 'none' => {
+    const ticks = CONTINENTS.map((c) => continentTick(regions, c));
+    if (ticks.every((t) => t === 'all')) return 'all';
+    return ticks.some((t) => t !== 'none') ? 'some' : 'none';
+  });
 
   /** Continents whose smaller regions are shown. */
   let expandedSet = $state<Set<Continent>>(new Set());
@@ -335,12 +326,21 @@
                   </div>
                   <p class="help">Tick a continent, then untick any parts of it you want to leave out.</p>
                 </div>
-                <div class="tree-actions">
-                  <button class="link" onclick={() => onChange({ regions: [...CONTINENTS] })}>All</button>
-                  <button class="link" onclick={() => onChange({ regions: [] })}>None</button>
-                </div>
+                <button class="link" onclick={() => onChange({ regions: [] })}>Clear</button>
               </div>
               <ul class="tree">
+                <li class="node all-node" class:on={allTick !== 'none'}>
+                  <div class="line">
+                    <label class="check">
+                      {@render checkbox(allTick === 'all', allTick === 'some', () =>
+                        onChange({ regions: allTick === 'all' ? [] : [...CONTINENTS] }),
+                      )}
+                      <span class="name">All</span>
+                    </label>
+                    <span class="num">{TOTAL}</span>
+                    <span></span>
+                  </div>
+                </li>
                 {#each REGION_TREE as node (node.continent)}
                   {@const tick = continentTick(regions, node.continent)}
                   {@const expanded = expandedSet.has(node.continent)}
@@ -393,16 +393,22 @@
                 <span class="badge"><Icon name={s.icon} /></span>
                 <div>
                   <div class="title" id="opt-{s.id}">{s.title}</div>
-                  <p class="help">{s.help}</p>
+                  {#if s.help}<p class="help">{s.help}</p>{/if}
                 </div>
               </div>
               <div class="tiles" style:--n={s.choices.length} role="radiogroup" aria-labelledby="opt-{s.id}">
                 {#each s.choices as c (c.label)}
-                  <button class="tile" role="radio" aria-checked={s.current === c.value} onclick={() => s.pick(c.value as never)}>
+                  <button
+                    class="tile"
+                    class:compact={!c.help}
+                    role="radio"
+                    aria-checked={s.current === c.value}
+                    onclick={() => s.pick(c.value as never)}
+                  >
                     <Icon name={c.icon} size={20} />
                     <span class="tile-text">
                       <span class="tile-label">{c.label}</span>
-                      <span class="tile-help">{c.help}</span>
+                      {#if c.help}<span class="tile-help">{c.help}</span>{/if}
                     </span>
                   </button>
                 {/each}
@@ -541,6 +547,12 @@
     background: var(--sky)
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E");
   }
+  /* A choice with no explanation: icon and label side by side. */
+  .tile.compact {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
   .tile-text {
     display: flex;
     flex-direction: column;
@@ -562,15 +574,10 @@
   }
 
   /* ---------- region tree ---------- */
-  .tree-actions {
-    flex: none;
-    display: flex;
-    gap: 12px;
-    align-self: flex-start;
-    padding-top: 2px;
-  }
   .link {
-    padding: 0;
+    flex: none;
+    align-self: flex-start;
+    padding: 2px 0 0;
     border: 0;
     background: none;
     font: 400 10px var(--mono);
@@ -592,6 +599,13 @@
   }
   .node + .node {
     border-top: 1px solid var(--divider);
+  }
+  /* The All box sits above the continents, set off by a heavier rule. */
+  .all-node {
+    border-bottom: 1px solid var(--border);
+  }
+  .all-node .name {
+    font-weight: 500;
   }
   .node.on > .line {
     background: color-mix(in srgb, var(--sky) 5%, var(--surface));

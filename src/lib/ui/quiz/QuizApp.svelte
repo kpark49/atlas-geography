@@ -9,7 +9,6 @@
     isComplete,
     nextQuestion,
     startRound,
-    timeUp,
     type AnswerResult,
     type Guess,
     type QuizCountry,
@@ -75,10 +74,9 @@
   /** Typed-answer box. */
   let typed = $state('');
   let flashing = $state(false);
-  /** Ticks while a timer runs, so the countdown bar and stopwatch redraw. */
+  /** Ticks while the stopwatch runs, so it redraws. */
   let now = $state(0);
-  /** When the current question's time runs out, and when the round started and ended (performance.now()). */
-  let deadline = $state(0);
+  /** When the round started (performance.now()). */
   let roundStartedAt = $state(0);
   let roundTime = $state<number | null>(null);
   let newBestTime = $state(false);
@@ -109,7 +107,6 @@
   const noRegions = $derived(settings.regions.length === 0);
   const asking = $derived(round !== null && !isComplete(round));
   const triesLeft = $derived(round ? settings.attempts - round.wrongTries : 0);
-  const timeLeft = $derived(settings.timer === 'question' && asking && deadline ? Math.max(0, deadline - now) : 0);
   const bestTime = $derived(stats.bestTimes[bestTimeKey(settings)] ?? null);
   /** What the map shows: answered marks (minus faded ones), and the country to name. */
   const displayMarks = $derived.by(() => {
@@ -192,7 +189,6 @@
   function beginQuestion(): void {
     questionShownAt = performance.now();
     typed = '';
-    deadline = settings.timer === 'question' && round && !isComplete(round) ? questionShownAt + settings.questionSeconds * 1000 : 0;
     now = questionShownAt;
     const target = round?.target ?? null;
     if (typing && target) {
@@ -262,7 +258,6 @@
     if (round.best > stats.bestStreak) saveStats({ ...stats, bestStreak: round.best });
     if (result.kind === 'retry') return;
     if (settings.answered === 'fade') fadeLater(result.target.index);
-    deadline = 0;
     feedbackTimer = setTimeout(advance, FEEDBACK_DELAY);
   }
 
@@ -302,15 +297,11 @@
     fadeTimers.push(setTimeout(() => (faded = new Set([...faded, index])), FADE_AFTER));
   }
 
-  /** Runs while a timer is on: redraws the countdown and stopwatch, and ends a question when its time is up. */
+  /** Runs while the stopwatch is on, to redraw it. */
   function onClock(): void {
     // Frozen while the settings window is open.
     if (pausedAt !== null) return;
     now = performance.now();
-    if (deadline && now >= deadline && round && !round.locked && !isComplete(round)) {
-      deadline = 0;
-      show(timeUp(round), null);
-    }
   }
 
   /* ---------- settings ---------- */
@@ -363,10 +354,8 @@
 
   function settingsClosed(): void {
     if (pausedAt !== null) {
-      // Time spent in the settings window doesn't count against the question or the round.
-      const paused = performance.now() - pausedAt;
-      if (deadline) deadline += paused;
-      roundStartedAt += paused;
+      // Time spent in the settings window doesn't count towards the round.
+      roundStartedAt += performance.now() - pausedAt;
       pausedAt = null;
     }
     if (typing && asking) answerBox?.focus();
@@ -544,18 +533,7 @@
           />
         </form>
       {/if}
-      {#if settings.timer === 'question'}
-        <div
-          class="countdown"
-          role="progressbar"
-          aria-label="Time left"
-          aria-valuemin={0}
-          aria-valuemax={settings.questionSeconds}
-          aria-valuenow={Math.ceil(timeLeft / 1000)}
-        >
-          <span style:width="{Math.min(100, (timeLeft / (settings.questionSeconds * 1000)) * 100)}%"></span>
-        </div>
-      {:else if settings.timer === 'round'}
+      {#if settings.timer === 'round'}
         <small class="clock" aria-hidden="true">
           {formatTime(Math.max(0, now - roundStartedAt))}{bestTime !== null ? ` · Best ${formatTime(bestTime)}` : ''}
         </small>
@@ -583,7 +561,7 @@
   <SettingsDialog
     bind:this={settingsDialog}
     {settings}
-    {themeChoice}
+    {theme}
     onChange={changeSettings}
     onTheme={setTheme}
     onClose={settingsClosed}
@@ -723,18 +701,6 @@
     75% {
       transform: translateX(4px);
     }
-  }
-  .countdown {
-    width: min(280px, 80vw);
-    height: 3px;
-    margin: 8px auto 0;
-    background: var(--divider);
-  }
-  .countdown span {
-    display: block;
-    height: 100%;
-    background: var(--sky);
-    transition: width 0.1s linear;
   }
   .clock {
     margin-top: 6px;
