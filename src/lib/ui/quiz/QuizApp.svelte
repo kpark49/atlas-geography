@@ -72,6 +72,7 @@
   let resultsDialog: ResultsDialog;
   /** The last finished round's report. */
   let results = $state<RoundResults | null>(null);
+  let resultsShown = $state(false);
   /** True for a round of only the countries missed last time (its time isn't a best time). */
   let retrying = $state(false);
   /** When the settings window opened, so the timers can skip the time it was open. */
@@ -240,6 +241,7 @@
       firstTry: round.firstTry,
       attempts: round.rules.attempts,
       missed: round.missed.map(nameOf),
+      outcomes: round.outcomes,
       reviewAsked: round.reviewAsked,
       reviewCorrect: round.reviewCorrect,
       time: roundTime,
@@ -566,15 +568,10 @@
         <strong class="ask">Nothing to ask</strong>
         <small>Pick more countries in Settings</small>
       {:else if isComplete(round)}
-        <small>Round complete</small>
-        <strong>{round.correct} / {round.answered}</strong>
-        {#if round.reviewAsked > 0}
-          <small>Review: {round.reviewCorrect} / {round.reviewAsked} right</small>
+        <!-- The scorecard has the figures; this only brings it back. -->
+        {#if !resultsShown}
+          <button class="results-link" onclick={() => resultsDialog.open()}>See results</button>
         {/if}
-        {#if roundTime !== null}
-          <small>Time {formatTime(roundTime)} · Best {formatTime(bestTime ?? roundTime)}{newBestTime ? ' · New best' : ''}</small>
-        {/if}
-        <button class="results-link" onclick={() => resultsDialog.open()}>See results</button>
       {:else if round.target}
         <small>
           {#if round.question?.review}<span class="tag">Review</span>{/if}
@@ -639,6 +636,7 @@
     onReplay={() => restart()}
     onRetryMissed={retryMissed}
     onSettings={openSettings}
+    onShownChange={(shown) => (resultsShown = shown)}
   />
   <SettingsDialog
     bind:this={settingsDialog}

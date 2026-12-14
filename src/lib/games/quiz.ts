@@ -59,6 +59,8 @@ export interface RoundState {
   firstTry: number;
   /** Scored questions missed, in the order they were asked. */
   missed: QuizCountry[];
+  /** Each scored question's outcome, in the order asked: true if found. */
+  outcomes: boolean[];
   /** Review questions asked, and how many were right. */
   reviewAsked: number;
   reviewCorrect: number;
@@ -126,6 +128,7 @@ export function startRound(
     longest: 0,
     firstTry: 0,
     missed: [],
+    outcomes: [],
     reviewAsked: 0,
     reviewCorrect: 0,
     wrongTries: 0,
@@ -200,6 +203,7 @@ export function answer(round: RoundState, guess: Guess | null): { round: RoundSt
       best,
       longest,
       firstTry: round.firstTry + (firstTry ? 1 : 0),
+      outcomes: [...round.outcomes, true],
       locked: true,
     };
     return { round: next, result: { kind: 'correct', target, review: false, firstTry } };
@@ -235,6 +239,6 @@ function miss(round: RoundState, guess: Guess): { round: RoundState; result: Ans
     queue = [{ country: target, review: true }, ...queue];
     size += 1;
   }
-  const next = { ...round, marks, log, queue, size, answered: round.answered + 1, missed: [...round.missed, target], locked: true };
+  const next = { ...round, marks, log, queue, size, answered: round.answered + 1, missed: [...round.missed, target], outcomes: [...round.outcomes, false], locked: true };
   return { round: next, result: { kind: 'miss', target, guess, review: false } };
 }
