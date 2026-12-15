@@ -9,7 +9,7 @@ export const SITE_URL = 'https://atlas-geography-4t7.pages.dev';
 export const SITE_NAME = 'Atlas';
 
 /** Every page search engines should know about, for the sitemap. */
-export const PAGES: readonly string[] = ['/', '/learn', '/world-map-quiz', ...MAP_QUIZZES.map(mapQuizPath)];
+export const PAGES: readonly string[] = ['/', '/learn', '/world-map-quiz', '/flag-quiz', ...MAP_QUIZZES.map(mapQuizPath)];
 
 /** The full address of a page on this site. */
 export const absolute = (path: string): string => new URL(path, SITE_URL).href;

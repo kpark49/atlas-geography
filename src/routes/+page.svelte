@@ -2,6 +2,15 @@
   import homeMap from '#data/generated/home-map.json';
   import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
   import { MAP_QUIZZES, mapQuizPath } from '#lib/mapQuizzes.ts';
+  import japan from '#data/flags/JPN.svg?url';
+  import brazil from '#data/flags/BRA.svg?url';
+  import canada from '#data/flags/CAN.svg?url';
+  import kenya from '#data/flags/KEN.svg?url';
+  import sweden from '#data/flags/SWE.svg?url';
+  import india from '#data/flags/IND.svg?url';
+
+  /** The Flags card's picture: six well-known flags, one marked as the one being asked. */
+  const CARD_FLAGS = [japan, brazil, canada, kenya, sweden, india];
   import PageHead from '#lib/ui/PageHead.svelte';
 
   const learnMap = homeMap.learn;
@@ -62,6 +71,19 @@
       </span>
       <p>Test yourself on any region, set up your way.</p>
     </a>
+    <a class="card" href="/flag-quiz">
+      <h2>Flags</h2>
+      <span class="thumb flag-grid" role="img" aria-label="Six country flags in a grid, one marked with a question mark">
+        {#each CARD_FLAGS as src, i (src)}
+          <span class="cell" class:asked={i === 3}>
+            <img {src} alt="" loading="lazy" />
+            {#if i === 3}<b class="ask-mark">?</b>{/if}
+          </span>
+        {/each}
+        <span class="play"><b>Play flags</b></span>
+      </span>
+      <p>Name every country from its flag.</p>
+    </a>
   </div>
   {#each QUIZ_LINKS as group (group.id)}
     <section class="quiz-links" aria-labelledby={group.id}>
@@ -119,7 +141,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 24px;
   }
   .card {
@@ -264,6 +286,39 @@
     .grid {
       grid-template-columns: minmax(0, 1fr);
     }
+  }
+
+  /* The Flags card's picture: a 3 × 2 grid of flags on the ocean grey. */
+  .flag-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 10%;
+    padding: 8% 10%;
+    box-sizing: border-box;
+  }
+  .cell {
+    position: relative;
+    display: block;
+    outline: 1px solid var(--border);
+  }
+  .cell img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .cell.asked {
+    outline: 2px solid var(--sky);
+  }
+  .ask-mark {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font: 500 28px var(--sans);
+    color: var(--ink);
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
   }
 
   /* Links to each region's quiz page, under the cards. */

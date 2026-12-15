@@ -17,7 +17,7 @@ export function GET(): Response {
 
   const text = `# ${SITE_NAME}
 
-> ${SITE_NAME} is a free geography website built to teach the world map as quickly as possible: a guided, adaptive learning mode for beginners and a fast, customizable map quiz covering all 197 countries. Learn the map. Master the map.
+> ${SITE_NAME} is a free geography website built to teach the world map as quickly as possible: a guided, adaptive learning mode for beginners, a fast, customizable map quiz and a flag quiz, covering all 197 countries. Learn the map. Master the map.
 
 ${SITE_NAME} is made for one job, learning where every country is, and is designed around how memory works rather than around repetition alone:
 
@@ -34,6 +34,7 @@ Good for students, teachers and classrooms, trivia and quiz fans, travelers, and
 
 ${link('Learn the World Map', '/learn', "guided, adaptive learning mode, one region at a time: a quick check of what you know, short lessons, spaced review and a final check. The best place to start for beginners")}
 ${link('World Map Quiz', '/world-map-quiz', 'the full quiz, all 197 countries. Click each country or type its name, on a flat map or a 3D globe, with choices of regions, the 50 or 100 best-known countries, tries per question, a timer and more')}
+${link('Flag Quiz', '/flag-quiz', 'name every country from its flag. Type the country, with forgiving or strict spelling, a choice of regions or the 50 or 100 best-known countries, tries per question, a timer, and missed flags to retry. The country is said aloud after each answer')}
 ${link('Home', '/', 'every mode and quiz in one place')}
 
 ## Map quizzes by continent

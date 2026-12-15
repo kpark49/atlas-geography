@@ -18,13 +18,16 @@
     togglePart,
     type RegionChip,
   } from '#lib/games/regions.ts';
-  import type { QuizSettings, ThemeChoice } from '#lib/state/settings.ts';
+  import type { FlagQuizSettings, QuizSettings, ThemeChoice } from '#lib/state/settings.ts';
   import type { ThemeName } from '#lib/map/palette.ts';
   import Icon from '../Icon.svelte';
   import type { IconName } from '../icons.ts';
 
   interface Props {
-    settings: QuizSettings;
+    /** The map quiz's settings, or the flag quiz's (which has no map or question-type options). */
+    settings: QuizSettings | FlagQuizSettings;
+    /** Which game the settings are for: the flag quiz leaves out everything about the map. */
+    game?: 'map' | 'flags';
     /** The theme showing now (Auto, the first-visit default, resolves to one of these). */
     theme: ThemeName;
     onChange: (patch: Partial<QuizSettings>) => void;
@@ -38,7 +41,10 @@
     panelsShown: boolean;
   }
 
-  let { settings, theme, onChange, onTheme, onClose, onReset, globeOnly = false, panelsShown }: Props = $props();
+  let { settings, game = 'map', theme, onChange, onTheme, onClose, onReset, globeOnly = false, panelsShown }: Props = $props();
+
+  /** The map quiz's own settings, or null in the flag quiz. */
+  const mapSettings = $derived(game === 'map' ? (settings as QuizSettings) : null);
 
   let dialog: HTMLDialogElement;
 
@@ -81,27 +87,29 @@
       onChange({ [key]: value } as Partial<QuizSettings>);
 
   const sections = $derived.by((): Section[] => {
-    const answering: Setting[] = [
-      {
+    const answering: Setting[] = [];
+    if (mapSettings) {
+      answering.push({
         id: 'question',
         title: 'Question',
         help: 'How you answer each question.',
         icon: 'question',
-        current: settings.questionType,
+        current: mapSettings.questionType,
         pick: set('questionType'),
         choices: [
           { value: 'click', label: 'Click', help: 'Find the named country on the map', icon: 'pointer' },
           { value: 'type', label: 'Type', help: 'Type the name of the highlighted country', icon: 'keyboard' },
         ],
-      },
-    ];
-    if (settings.questionType === 'type') {
+      });
+    }
+    // The flag quiz is always typed, so its spelling choice stands on its own.
+    if (!mapSettings || mapSettings.questionType === 'type') {
       answering.push({
         id: 'typing',
-        title: 'Typing',
+        title: mapSettings ? 'Typing' : 'Spelling',
         help: 'How exact your spelling has to be.',
         icon: 'typing',
-        nested: true,
+        nested: !!mapSettings,
         current: settings.typing,
         pick: set('typing'),
         choices: [
@@ -110,19 +118,21 @@
         ],
       });
     }
-    answering.push(
-      {
+    if (mapSettings) {
+      answering.push({
         id: 'answered',
         title: 'Answered',
         help: "What happens to countries you've answered.",
         icon: 'answered',
-        current: settings.answered,
+        current: mapSettings.answered,
         pick: set('answered'),
         choices: [
           { value: 'keep', label: 'Keep', help: 'They stay colored until the round ends', icon: 'keep' },
           { value: 'fade', label: 'Fade', help: 'Their color clears after a moment', icon: 'fade' },
         ],
-      },
+      });
+    }
+    answering.push(
       {
         id: 'attempts',
         title: 'Attempts',
@@ -163,7 +173,7 @@
     });
 
     // Phones only have the globe, which has no island panels, so there is nothing to choose there.
-    const mapSection: Section[] = globeOnly
+    const mapSection: Section[] = globeOnly || !mapSettings
       ? []
       : [
           {
@@ -173,7 +183,7 @@
                 id: 'view',
                 title: 'View',
                 icon: 'view',
-                current: settings.view,
+                current: mapSettings.view,
                 pick: set('view'),
                 choices: [
                   { value: 'map', label: 'Map', icon: 'flatMap' },
@@ -317,7 +327,7 @@
     <header class="head">
       <h2 id="settings-title">Settings</h2>
       <div class="head-actions">
-        <button class="btn quiet" title="All countries, click, one try, no timer" onclick={onReset}>
+        <button class="btn quiet" title={mapSettings ? 'All countries, click, one try, no timer' : 'All countries, forgiving spelling, one try, no timer'} onclick={onReset}>
           <Icon name="again" size={14} />
           <span>Reset<span class="long">{' '}to defaults</span></span>
         </button>

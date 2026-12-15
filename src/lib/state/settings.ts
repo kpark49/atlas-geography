@@ -131,3 +131,49 @@ export function bestTimeKey(s: QuizSettings): string {
     s.afterMiss,
   ].join('|');
 }
+
+/** The flag quiz: see a flag, type the country. Its own settings, kept apart from the map quiz's. */
+export interface FlagQuizSettings {
+  regions: RegionChip[];
+  level: Level;
+  attempts: number;
+  timer: TimerMode;
+  afterMiss: AfterMiss;
+  typing: Typing;
+  sound: boolean;
+}
+
+export const flagQuizSettingsSchema: Schema<FlagQuizSettings> = {
+  key: 'flag-quiz-settings',
+  version: 1,
+  defaults: () => ({
+    regions: [...CONTINENTS],
+    level: 'All',
+    attempts: 1,
+    timer: 'off',
+    afterMiss: 'move',
+    typing: 'Forgiving',
+    sound: true,
+  }),
+  validate: (s) => ({
+    regions: oneOf(s.level, LEVELS, 'All') === 'All' ? normalizeRegions(s.regions) : [],
+    level: oneOf(s.level, LEVELS, 'All'),
+    attempts: oneOf(s.attempts, ATTEMPTS, 1),
+    timer: oneOf(s.timer, ['off', 'round'], 'off'),
+    afterMiss: oneOf(s.afterMiss, ['move', 'reask'], 'move'),
+    typing: oneOf(s.typing, TYPINGS, 'Forgiving'),
+    sound: typeof s.sound === 'boolean' ? s.sound : true,
+  }),
+};
+
+/** The flag quiz's streak and best times, kept apart from the map quiz's. */
+export const flagQuizStatsSchema: Schema<QuizStats> = {
+  key: 'flag-quiz-stats',
+  version: 1,
+  defaults: () => ({ bestStreak: 0, roundsCompleted: 0, bestTimes: {} }),
+};
+
+/** Which best time a flag round competes with: rounds with the same countries and rules. */
+export function flagBestTimeKey(s: FlagQuizSettings): string {
+  return [[...s.regions].sort().join('+'), s.level, s.typing, `${s.attempts}x`, s.afterMiss].join('|');
+}
