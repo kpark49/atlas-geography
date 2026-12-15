@@ -3,6 +3,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { COUNTRIES } from '#lib/countries.ts';
   import { playCorrect, playWrong } from '#lib/audio/tones.ts';
+  import { speakName, stopName } from '#lib/audio/names.ts';
   import { NameMatcher } from '#lib/games/names.ts';
   import {
     answer,
@@ -146,6 +147,16 @@
     if (typing && !waiting && round.target && !round.locked) marks.set(round.target.index, 'target');
     return marks;
   });
+
+  /** Say each new question's country aloud, once (not again on a retry). Never in Type the name, where it would give the answer away. */
+  let spokenQuestion: unknown = null;
+  $effect(() => {
+    const question = asking && !typing && settings.sound && round?.target && !round.locked ? round.question : null;
+    if (!question || question === spokenQuestion) return;
+    spokenQuestion = question;
+    void speakName(COUNTRIES[round!.target!.index].id);
+  });
+  $effect(() => () => stopName());
 
   const fullName = (country: QuizCountry) => COUNTRIES[country.index].fullName;
   const nameOf = (country: QuizCountry) => (typing ? fullName(country) : country.name);

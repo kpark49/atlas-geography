@@ -26,7 +26,6 @@ export interface CountryFacts {
 
 /** Full proper names that differ from the familiar display name. */
 const FULL_NAMES: Record<string, string> = {
-  COD: 'Democratic Republic of the Congo',
   FSM: 'Federated States of Micronesia',
   USA: 'United States of America',
 };
@@ -41,14 +40,14 @@ const PLAYABLE: Row[] = [
   ['Botswana', 'BWA', 'Botswana', 'Africa'],
   ['Burkina Faso', 'BFA', 'Burkina Faso', 'Africa'],
   ['Burundi', 'BDI', 'Burundi', 'Africa'],
-  ['Cabo Verde', 'CPV', 'Cabo Verde', 'Africa', ['Cape Verde']],
+  ['Cabo Verde', 'CPV', 'Cape Verde', 'Africa', ['Cabo Verde']],
   ['Cameroon', 'CMR', 'Cameroon', 'Africa'],
   ['Central African Rep.', 'CAF', 'Central African Republic', 'Africa', ['CAR']],
   ['Chad', 'TCD', 'Chad', 'Africa'],
   ['Comoros', 'COM', 'Comoros', 'Africa'],
   ['Congo', 'COG', 'Republic of the Congo', 'Africa', ['Congo', 'Congo-Brazzaville', 'Congo Republic']],
-  ['Dem. Rep. Congo', 'COD', 'DR Congo', 'Africa', ['Democratic Republic of the Congo', 'DRC', 'Congo-Kinshasa', 'Zaire']],
-  ["Côte d'Ivoire", 'CIV', "Côte d'Ivoire", 'Africa', ['Ivory Coast']],
+  ['Dem. Rep. Congo', 'COD', 'Democratic Republic of the Congo', 'Africa', ['DR Congo', 'DRC', 'Congo-Kinshasa', 'Zaire']],
+  ["Côte d'Ivoire", 'CIV', 'Ivory Coast', 'Africa', ["Côte d'Ivoire"]],
   ['Djibouti', 'DJI', 'Djibouti', 'Africa'],
   ['Egypt', 'EGY', 'Egypt', 'Africa'],
   ['Eq. Guinea', 'GNQ', 'Equatorial Guinea', 'Africa'],
@@ -133,7 +132,7 @@ const PLAYABLE: Row[] = [
   ['Taiwan', 'TWN', 'Taiwan', 'Asia', ['Republic of China', 'Chinese Taipei']],
   ['Tajikistan', 'TJK', 'Tajikistan', 'Asia'],
   ['Thailand', 'THA', 'Thailand', 'Asia'],
-  ['Timor-Leste', 'TLS', 'Timor-Leste', 'Asia', ['East Timor']],
+  ['Timor-Leste', 'TLS', 'East Timor', 'Asia', ['Timor-Leste']],
   ['Turkey', 'TUR', 'Turkey', 'Asia', ['Türkiye', 'Turkiye']],
   ['Turkmenistan', 'TKM', 'Turkmenistan', 'Asia'],
   ['United Arab Emirates', 'ARE', 'United Arab Emirates', 'Asia', ['UAE', 'Emirates']],
@@ -150,7 +149,7 @@ const PLAYABLE: Row[] = [
   ['Bosnia and Herz.', 'BIH', 'Bosnia and Herzegovina', 'Europe', ['Bosnia', 'Bosnia-Herzegovina']],
   ['Bulgaria', 'BGR', 'Bulgaria', 'Europe'],
   ['Croatia', 'HRV', 'Croatia', 'Europe'],
-  ['Czechia', 'CZE', 'Czechia', 'Europe', ['Czech Republic', 'Czech']],
+  ['Czechia', 'CZE', 'Czech Republic', 'Europe', ['Czechia', 'Czech']],
   ['Denmark', 'DNK', 'Denmark', 'Europe'],
   ['Estonia', 'EST', 'Estonia', 'Europe'],
   ['Finland', 'FIN', 'Finland', 'Europe'],

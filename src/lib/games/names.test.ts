@@ -63,14 +63,14 @@ describe('every country name', () => {
 
 describe('Strict', () => {
   it('ignores capitals, accents and extra spaces', () => {
-    expect(resolve('  cote   D’IVOIRE ', 'Strict')).toBe('unknown');
-    expect(resolve("  cote   d'IVOIRE ", 'Strict')).toBe("Côte d'Ivoire");
+    expect(resolve('  ivory   COAST ', 'Strict')).toBe('Ivory Coast');
     expect(resolve('sao tome and principe', 'Strict')).toBe('São Tomé and Príncipe');
-    expect(resolve('democratic republic of the congo', 'Strict')).toBe('DR Congo');
+    expect(resolve('democratic republic of the congo', 'Strict')).toBe('Democratic Republic of the Congo');
   });
 
   it('needs the exact name', () => {
     expect(resolve('Burma', 'Strict')).toBe('unknown');
+    expect(resolve("Cote d'Ivoire", 'Strict')).toBe('unknown');
     expect(resolve('Brazl', 'Strict')).toBe('unknown');
     expect(resolve('St Lucia', 'Strict')).toBe('unknown');
   });
@@ -78,11 +78,11 @@ describe('Strict', () => {
 
 describe('Forgiving', () => {
   it('ignores punctuation and small words, and expands abbreviations', () => {
-    expect(resolve('Cote dIvoire')).toBe("Côte d'Ivoire");
+    expect(resolve('Cote dIvoire')).toBe('Ivory Coast');
     expect(resolve('guinea bissau')).toBe('Guinea-Bissau');
     expect(resolve('St. Lucia')).toBe('Saint Lucia');
     expect(resolve('St Vincent & the Grenadines')).toBe('Saint Vincent and the Grenadines');
-    expect(resolve('Dem. Rep. of the Congo')).toBe('DR Congo');
+    expect(resolve('Dem. Rep. of the Congo')).toBe('Democratic Republic of the Congo');
     expect(resolve('Central African Rep.')).toBe('Central African Republic');
     expect(resolve('Solomon Is.')).toBe('Solomon Islands');
     expect(resolve('Eq. Guinea')).toBe('Equatorial Guinea');
@@ -97,15 +97,16 @@ describe('Forgiving', () => {
   it('accepts common alternate names', () => {
     const cases: [string, string][] = [
       ['Burma', 'Myanmar'],
-      ['Czech Republic', 'Czechia'],
-      ['Ivory Coast', "Côte d'Ivoire"],
+      ['Czechia', 'Czech Republic'],
+      ["Côte d'Ivoire", 'Ivory Coast'],
       ['Swaziland', 'Eswatini'],
-      ['Cape Verde', 'Cabo Verde'],
-      ['East Timor', 'Timor-Leste'],
+      ['Cabo Verde', 'Cape Verde'],
+      ['Timor-Leste', 'East Timor'],
       ['Macedonia', 'North Macedonia'],
       ['USA', 'United States'],
       ['UK', 'United Kingdom'],
-      ['DRC', 'DR Congo'],
+      ['DRC', 'Democratic Republic of the Congo'],
+      ['DR Congo', 'Democratic Republic of the Congo'],
       ['Holland', 'Netherlands'],
       ['Turkiye', 'Turkey'],
       ['UAE', 'United Arab Emirates'],
@@ -139,7 +140,7 @@ describe('Forgiving', () => {
       ['Mali', 'Malawi'],
       ['Mali', 'Malta'],
       ['Gambia', 'Zambia'],
-      ['Republic of the Congo', 'DR Congo'],
+      ['Republic of the Congo', 'Democratic Republic of the Congo'],
     ];
     for (const [a, b] of pairs) {
       expect(resolve(a)).toBe(COUNTRIES[byName(a)].name);
