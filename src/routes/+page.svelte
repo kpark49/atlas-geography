@@ -1,7 +1,7 @@
 <script lang="ts">
   import homeMap from '#data/generated/home-map.json';
   import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
-  import { MAP_QUIZZES, mapQuizPath } from '#lib/mapQuizzes.ts';
+  import { MAP_QUIZZES, flagQuizPath, mapQuizPath } from '#lib/mapQuizzes.ts';
   import japan from '#data/flags/JPN.svg?url';
   import brazil from '#data/flags/BRA.svg?url';
   import canada from '#data/flags/CAN.svg?url';
@@ -15,10 +15,11 @@
 
   const learnMap = homeMap.learn;
 
-  /** Links to each region's quiz page, continents first. */
+  /** Links to each region's map and flag quiz pages, continents first. */
   const QUIZ_LINKS = [
-    { id: 'by-continent', title: 'Map quiz by continent', quizzes: MAP_QUIZZES.filter((q) => q.kind === 'continent') },
-    { id: 'more-quizzes', title: 'More map quizzes', quizzes: MAP_QUIZZES.filter((q) => q.kind === 'region') },
+    { id: 'by-continent', title: 'Map quiz by continent', quizzes: MAP_QUIZZES.filter((q) => q.kind === 'continent'), path: mapQuizPath, unit: 'countries' },
+    { id: 'more-quizzes', title: 'More map quizzes', quizzes: MAP_QUIZZES.filter((q) => q.kind === 'region'), path: mapQuizPath, unit: 'countries' },
+    { id: 'flag-quizzes', title: 'Flag quiz by region', quizzes: MAP_QUIZZES, path: flagQuizPath, unit: 'flags' },
   ];
 
   /** How the countries on the Quiz card's map are marked, as if mid-round. */
@@ -91,9 +92,9 @@
       <ul>
         {#each group.quizzes as quiz (quiz.slug)}
           <li>
-            <a href={mapQuizPath(quiz)}>
+            <a href={group.path(quiz)}>
               <span class="name">{quiz.name}</span>
-              <span class="count">{quiz.size} countries</span>
+              <span class="count">{quiz.size} {group.unit}</span>
             </a>
           </li>
         {/each}

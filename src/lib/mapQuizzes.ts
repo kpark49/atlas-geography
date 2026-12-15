@@ -1,7 +1,7 @@
 /**
- * The quiz's own pages for one part of the world, such as /africa-map-quiz
- * or /middle-east-map-quiz: one per continent and per smaller region, for
- * people searching for that quiz.
+ * The quizzes' own pages for one part of the world, such as /africa-map-quiz
+ * or /middle-east-flag-quiz: a map quiz and a flag quiz per continent and
+ * per smaller region, for people searching for that quiz.
  */
 import { regionSize, type RegionChip } from '#lib/games/regions.ts';
 
@@ -52,3 +52,4 @@ export const MAP_QUIZZES: readonly MapQuiz[] = QUIZZES.map(([slug, region, name,
 }));
 
 export const mapQuizPath = (quiz: MapQuiz): string => `/${quiz.slug}-map-quiz`;
+export const flagQuizPath = (quiz: MapQuiz): string => `/${quiz.slug}-flag-quiz`;

@@ -11,7 +11,7 @@
   import { speakName, stopName } from '#lib/audio/names.ts';
   import { NameMatcher } from '#lib/games/names.ts';
   import { LEVEL_SIZE } from '#lib/games/fame.ts';
-  import { CONTINENTS } from '#lib/games/regions.ts';
+  import { CONTINENTS, type RegionChip } from '#lib/games/regions.ts';
   import {
     answer,
     buildPool,
@@ -59,7 +59,18 @@
   }));
   const matcher = new NameMatcher(COUNTRIES.filter((c) => c.playable));
 
+  interface Props {
+    /** A region's own flag quiz page: rounds ask only these regions. */
+    regions?: RegionChip[];
+  }
+  let { regions }: Props = $props();
+
   let settings = $state<FlagQuizSettings>(flagQuizSettingsSchema.defaults());
+  /**
+   * On a region's page, the regions and level saved for the main flag quiz,
+   * kept as they were: that page's own choice of regions is never saved.
+   */
+  let savedScope: Pick<FlagQuizSettings, 'regions' | 'level'> | null = null;
   let stats = $state<QuizStats>(flagQuizStatsSchema.defaults());
   let themeChoice = $state<ThemeChoice>('auto');
   let theme = $state<ThemeName>('light');
@@ -282,7 +293,7 @@
 
   function changeSettings(patch: Partial<FlagQuizSettings>): void {
     settings = { ...settings, ...patch };
-    void store.save(flagQuizSettingsSchema, settings);
+    void store.save(flagQuizSettingsSchema, savedScope ? { ...settings, ...savedScope } : settings);
     if (Object.keys(patch).some((key) => !LIVE_SETTINGS.includes(key as keyof FlagQuizSettings))) restart();
   }
 
@@ -327,6 +338,10 @@
         store.load(appSettingsSchema),
       ]);
       settings = savedSettings;
+      if (regions) {
+        savedScope = { regions: savedSettings.regions, level: savedSettings.level };
+        settings = { ...savedSettings, regions: [...regions], level: 'All' };
+      }
       stats = savedStats;
       themeChoice = app.theme;
       theme = applyTheme(app.theme);

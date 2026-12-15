@@ -1,4 +1,4 @@
-import { MAP_QUIZZES, mapQuizPath } from '#lib/mapQuizzes.ts';
+import { MAP_QUIZZES, flagQuizPath, mapQuizPath } from '#lib/mapQuizzes.ts';
 import { SITE_NAME, absolute } from '#lib/site.ts';
 
 export const prerender = true;
@@ -44,6 +44,10 @@ ${quizLines(continents)}
 ## More map quizzes
 
 ${quizLines(regions)}
+
+## Flag quizzes by region
+
+${MAP_QUIZZES.map((q) => link(`${q.name} Flag Quiz`, flagQuizPath(q), `name all ${q.size} flags of ${q.inSentence}`)).join('\n')}
 
 ## Details
 
