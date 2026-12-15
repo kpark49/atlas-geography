@@ -8,8 +8,8 @@ import { regionSize, type RegionChip } from '#lib/games/regions.ts';
 export interface MapQuiz {
   /** The first part of the page's path: /{slug}-map-quiz. */
   slug: string;
-  /** The region a round asks. */
-  region: RegionChip;
+  /** The regions a round asks. */
+  regions: RegionChip[];
   /** The region's name, for titles: "Middle East". */
   name: string;
   /** The name inside a sentence: "the Middle East". */
@@ -19,13 +19,14 @@ export interface MapQuiz {
   size: number;
 }
 
-const QUIZZES: [slug: string, region: RegionChip, name: string, kind: MapQuiz['kind'], inSentence?: string][] = [
+const QUIZZES: [slug: string, region: RegionChip | RegionChip[], name: string, kind: MapQuiz['kind'], inSentence?: string][] = [
   ['africa', 'Africa', 'Africa', 'continent'],
   ['asia', 'Asia', 'Asia', 'continent'],
   ['europe', 'Europe', 'Europe', 'continent'],
   ['north-america', 'N. America', 'North America', 'continent'],
   ['south-america', 'S. America', 'South America', 'continent'],
   ['oceania', 'Oceania', 'Oceania', 'continent'],
+  ['americas', ['N. America', 'S. America'], 'The Americas', 'region', 'the Americas'],
   ['caribbean', 'Caribbean', 'Caribbean', 'region', 'the Caribbean'],
   ['central-america', 'Central America', 'Central America', 'region'],
   ['middle-east', 'Middle East', 'Middle East', 'region', 'the Middle East'],
@@ -43,11 +44,11 @@ const QUIZZES: [slug: string, region: RegionChip, name: string, kind: MapQuiz['k
 
 export const MAP_QUIZZES: readonly MapQuiz[] = QUIZZES.map(([slug, region, name, kind, inSentence]) => ({
   slug,
-  region,
+  regions: Array.isArray(region) ? region : [region],
   name,
   inSentence: inSentence ?? name,
   kind,
-  size: regionSize(region),
+  size: (Array.isArray(region) ? region : [region]).reduce((sum, r) => sum + regionSize(r), 0),
 }));
 
 export const mapQuizPath = (quiz: MapQuiz): string => `/${quiz.slug}-map-quiz`;

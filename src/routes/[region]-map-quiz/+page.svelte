@@ -23,5 +23,5 @@
 
 <h1 class="visually-hidden">{quiz.name} Map Quiz</h1>
 {#key quiz.slug}
-  <QuizApp region={quiz.region} />
+  <QuizApp regions={quiz.regions} />
 {/key}

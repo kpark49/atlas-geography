@@ -64,10 +64,10 @@
   const LIVE_SETTINGS: readonly (keyof QuizSettings)[] = ['view', 'panelsOpen', 'sound', 'answered'];
 
   interface Props {
-    /** A region's own quiz page: rounds ask only that region, and the map starts framed on it. */
-    region?: RegionChip;
+    /** A region's own quiz page: rounds ask only these regions, and the map starts framed on them. */
+    regions?: RegionChip[];
   }
-  let { region }: Props = $props();
+  let { regions }: Props = $props();
 
   let settings = $state<QuizSettings>(quizSettingsSchema.defaults());
   /**
@@ -138,7 +138,7 @@
   const palette = $derived(PALETTES[theme]);
   const typing = $derived(settings.questionType === 'type');
   /** Which island close-ups to show: on a region's page, only its own (the Caribbean for North America, the Pacific for Oceania), judged by the islands it has dots for. */
-  const panelShown = $derived(panels.map((panel) => !region || panel.dots.some((dot) => inRegions(COUNTRIES[dot.index], [region]))));
+  const panelShown = $derived(panels.map((panel) => !regions || panel.dots.some((dot) => inRegions(COUNTRIES[dot.index], regions))));
   const showPanels = $derived(status === 'ready' && view === 'map' && panels.length > 0);
   const ticker = $derived(round ? round.log.slice(0, TICKER_LINES) : []);
   const bottomInset = $derived(card ? card.offsetHeight + 20 : 10);
@@ -453,12 +453,12 @@
 
   /** On a region's page, start with that region filling the view. */
   function frameRegion(): void {
-    if (!region || !stage || !mapData) return;
+    if (!regions || !stage || !mapData) return;
     const map = mapData;
     // Country label points, not outlines: an outline can take in far-off islands (France's reaches the Caribbean).
     // Countries spanning much of the map (Russia, the US with its Aleutians, Kiribati) are left to the others.
     const countries = COUNTRIES.filter((c) => {
-      if (!c.playable || !inRegions(c, [region])) return false;
+      if (!c.playable || !inRegions(c, regions)) return false;
       const [x0, , x1] = map.countries[c.index].bbox;
       return x1 - x0 < map.width / 4;
     });
@@ -546,9 +546,9 @@
         store.load(appSettingsSchema),
       ]);
       settings = savedSettings;
-      if (region) {
+      if (regions) {
         savedScope = { regions: savedSettings.regions, level: savedSettings.level };
-        settings = { ...savedSettings, regions: [region], level: 'All' };
+        settings = { ...savedSettings, regions: [...regions], level: 'All' };
       }
       stats = savedStats;
       themeChoice = app.theme;
