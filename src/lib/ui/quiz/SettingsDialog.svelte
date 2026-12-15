@@ -319,7 +319,7 @@
       <div class="head-actions">
         <button class="btn quiet" title="All countries, click, one try, no timer" onclick={onReset}>
           <Icon name="again" size={14} />
-          <span>Reset<span class="long"> to defaults</span></span>
+          <span>Reset<span class="long">{' '}to defaults</span></span>
         </button>
         <button class="btn" onclick={() => dialog.close()}>Done</button>
       </div>

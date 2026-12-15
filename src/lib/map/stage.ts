@@ -636,20 +636,21 @@ export class MapStage {
       if (!el) return;
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
     };
+    // Letters stay on screen, even where the map or globe runs past its edges (a phone's narrow width).
+    const clampX = (x: number) => Math.max(14, Math.min(this.width - 14, x));
+    const clampY = (y: number, top = 10) => Math.max(top, Math.min(this.height - 10, y));
     if (this.mode === 'globe' && this.globe) {
       const points = this.globe.compass();
-      for (const direction of ['N', 'S', 'E', 'W'] as const) set(direction, points[direction].x, points[direction].y);
+      for (const direction of ['N', 'S', 'E', 'W'] as const) set(direction, clampX(points[direction].x), clampY(points[direction].y));
       return;
     }
     const b = this.flat.bounds();
     const { area } = this.callbacks.layout();
     const top = area.y0 - MARKER_OFFSET;
-    const clampX = (x: number) => Math.max(14, Math.min(this.width - 14, x));
-    const clampY = (y: number) => Math.max(top, Math.min(this.height - 10, y));
     const midX = (clampX(b.x0) + clampX(b.x1)) / 2;
-    const midY = (clampY(b.y0) + clampY(b.y1)) / 2;
-    set('N', midX, clampY(b.y0 - 12));
-    set('S', midX, clampY(b.y1 + 11));
+    const midY = (clampY(b.y0, top) + clampY(b.y1, top)) / 2;
+    set('N', midX, clampY(b.y0 - 12, top));
+    set('S', midX, clampY(b.y1 + 11, top));
     set('W', clampX(b.x0 - MARKER_OFFSET), midY);
     set('E', clampX(b.x1 + MARKER_OFFSET), midY);
   }

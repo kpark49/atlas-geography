@@ -448,10 +448,18 @@ export class FlatMapView {
       }
       placed.push(item);
       c.font = item.font;
-      c.strokeStyle = item.label.accent ? palette.ocean : palette.land;
+      if (item.label.accent) {
+        // A solid sky-blue tag, so the signpost reads over coastlines and islands alike.
+        c.fillStyle = palette.target;
+        c.fillRect(Math.round(item.x - item.w / 2 - 3), Math.round(item.y - 9), Math.round(item.w + 6), 18);
+        c.fillStyle = palette.land;
+        c.fillText(item.text, item.x, item.y + 0.5);
+        continue;
+      }
+      c.strokeStyle = palette.land;
       c.lineWidth = 3;
       c.strokeText(item.text, item.x, item.y);
-      c.fillStyle = item.label.accent ? palette.target : palette.ink;
+      c.fillStyle = palette.ink;
       c.fillText(item.text, item.x, item.y);
     }
   }
