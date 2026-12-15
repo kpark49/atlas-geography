@@ -2,7 +2,8 @@
 
 let audioContext: AudioContext | null = null;
 
-function context(): AudioContext | null {
+/** The page's one audio context, shared with the spoken names. */
+export function context(): AudioContext | null {
   if (audioContext) return audioContext;
   const Constructor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Constructor) return null;

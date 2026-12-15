@@ -3,7 +3,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { COUNTRIES } from '#lib/countries.ts';
   import { playCorrect, playWrong } from '#lib/audio/tones.ts';
-  import { speakName, stopName } from '#lib/audio/names.ts';
+  import { prepareName, speakName, stopName } from '#lib/audio/names.ts';
   import { NameMatcher } from '#lib/games/names.ts';
   import {
     answer,
@@ -155,6 +155,9 @@
     if (!question || question === spokenQuestion) return;
     spokenQuestion = question;
     void speakName(COUNTRIES[round!.target!.index].id);
+    // Fetch the next question's name now, so it plays the moment that question appears.
+    const next = round!.queue.at(-1);
+    if (next) prepareName(COUNTRIES[next.country.index].id);
   });
   $effect(() => () => stopName());
 
