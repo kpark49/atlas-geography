@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { COUNTRIES } from '#lib/countries.ts';
+  import { COUNTRIES, type Continent } from '#lib/countries.ts';
   import { playCorrect, playWrong } from '#lib/audio/tones.ts';
   import { prepareName, speakName, stopName } from '#lib/audio/names.ts';
   import { NameMatcher } from '#lib/games/names.ts';
@@ -39,7 +39,7 @@
   import OptionsCard from './OptionsCard.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
   import ResultsPanel, { type RoundResults } from './ResultsPanel.svelte';
-  import { CONTINENTS } from '#lib/games/regions.ts';
+  import { CONTINENTS, inRegions } from '#lib/games/regions.ts';
   import { LEVEL_SIZE } from '#lib/games/fame.ts';
 
   /** Pause after an answer before the next question (ms): short, so fast players keep their rhythm. */
@@ -63,7 +63,28 @@
   /** Settings that apply at once; changing any other one restarts the round. */
   const LIVE_SETTINGS: readonly (keyof QuizSettings)[] = ['view', 'panelsOpen', 'sound', 'answered'];
 
+  interface Props {
+    /** A continent's own quiz page: rounds ask only that continent, and the map starts framed on it. */
+    continent?: Continent;
+  }
+  let { continent }: Props = $props();
+
+  /** The country each continent's view is centered on, when turning the globe to it. */
+  const CONTINENT_CENTERS: Record<Continent, string> = {
+    Africa: 'CAF',
+    Asia: 'CHN',
+    Europe: 'DEU',
+    'N. America': 'USA',
+    'S. America': 'BOL',
+    Oceania: 'AUS',
+  };
+
   let settings = $state<QuizSettings>(quizSettingsSchema.defaults());
+  /**
+   * On a continent's page, the regions and level saved for the main quiz,
+   * kept as they were: that page's own choice of regions is never saved.
+   */
+  let savedScope: Pick<QuizSettings, 'regions' | 'level'> | null = null;
   let stats = $state<QuizStats>(quizStatsSchema.defaults());
   let themeChoice = $state<ThemeChoice>('auto');
   let theme = $state<ThemeName>('light');
@@ -126,6 +147,8 @@
   const view = $derived<ViewMode>(phone.current && !globeFailed ? 'globe' : settings.view);
   const palette = $derived(PALETTES[theme]);
   const typing = $derived(settings.questionType === 'type');
+  /** Which island close-ups to show: on a continent's page, only its own (the Caribbean for North America, the Pacific for Oceania), judged by the islands it has dots for. */
+  const panelShown = $derived(panels.map((panel) => !continent || panel.dots.some((dot) => inRegions(COUNTRIES[dot.index], [continent]))));
   const showPanels = $derived(status === 'ready' && view === 'map' && panels.length > 0);
   const ticker = $derived(round ? round.log.slice(0, TICKER_LINES) : []);
   const bottomInset = $derived(card ? card.offsetHeight + 20 : 10);
@@ -416,7 +439,7 @@
   function changeSettings(patch: Partial<QuizSettings>): void {
     settings = { ...settings, ...patch };
     if (patch.panelsOpen) panelsOpen = patch.panelsOpen;
-    void store.save(quizSettingsSchema, settings);
+    void store.save(quizSettingsSchema, savedScope ? { ...settings, ...savedScope } : settings);
     if (patch.answered === 'keep') faded = new Set();
     if (patch.answered === 'fade' && round) faded = new Set(round.marks.keys());
     if (patch.view) beginQuestionMap();
@@ -436,6 +459,30 @@
     ) as Partial<QuizSettings>;
     if (Object.keys(patch).length) changeSettings(patch);
     if (themeChoice !== 'auto') setTheme('auto');
+  }
+
+  /** On a continent's page, start with that continent filling the view. */
+  function frameContinent(): void {
+    if (!continent || !stage || !mapData) return;
+    const map = mapData;
+    if (stage.view === 'globe') {
+      stage.focus(COUNTRIES.findIndex((c) => c.id === CONTINENT_CENTERS[continent]));
+      return;
+    }
+    // Country label points, not outlines: an outline can take in far-off islands (France's reaches the Caribbean).
+    // Countries spanning much of the map (Russia, the US with its Aleutians, Kiribati) are left to the others.
+    const points = COUNTRIES.filter((c) => {
+      if (!c.playable || !inRegions(c, [continent])) return false;
+      const [x0, , x1] = map.countries[c.index].bbox;
+      return x1 - x0 < map.width / 4;
+    }).map((c) => map.countries[c.index].label);
+    const xs = points.map((p) => p[0]);
+    const ys = points.map((p) => p[1]);
+    const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+    // Labels sit inside their countries, so grow the box to take in the coasts around them.
+    const padX = (box.x1 - box.x0) * 0.12 + 8;
+    const padY = (box.y1 - box.y0) * 0.12 + 8;
+    stage.flyTo({ x0: box.x0 - padX, y0: box.y0 - padY, x1: box.x1 + padX, y1: box.y1 + padY }, 1, 0);
   }
 
   /** Re-aim the target ring after the view or panels change. */
@@ -503,6 +550,10 @@
         store.load(appSettingsSchema),
       ]);
       settings = savedSettings;
+      if (continent) {
+        savedScope = { regions: savedSettings.regions, level: savedSettings.level };
+        settings = { ...savedSettings, regions: [continent], level: 'All' };
+      }
       stats = savedStats;
       themeChoice = app.theme;
       theme = applyTheme(app.theme);
@@ -546,6 +597,7 @@
         }
         if (view === 'globe') await switchView('globe');
         restart();
+        frameContinent();
       } catch (error) {
         status = 'error';
         errorMessage = error instanceof Error ? error.message : String(error);
@@ -588,7 +640,7 @@
 
   // On the flat map, a closed or hidden island panel hands its countries back to the map as dots.
   $effect(() => {
-    const dotted = panels.flatMap((panel, i) => (showPanels && panelsOpen[i] ? [] : panel.dots.map((dot) => dot.index)));
+    const dotted = panels.flatMap((panel, i) => (showPanels && panelsOpen[i] && panelShown[i] ? [] : panel.dots.map((dot) => dot.index)));
     stage?.setIslandDots(dotted);
   });
 
@@ -734,7 +786,8 @@
     <IslandPanels
       bind:this={panelsView}
       {panels}
-      open={panelsOpen}
+      shown={panelShown}
+      open={panelsOpen.map((open, i) => open && panelShown[i])}
       marks={displayMarks}
       hover={panelHover ?? mapHover}
       {palette}

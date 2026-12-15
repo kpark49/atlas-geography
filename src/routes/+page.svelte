@@ -1,6 +1,7 @@
 <script lang="ts">
   import homeMap from '#data/generated/home-map.json';
   import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
+  import { CONTINENT_QUIZZES, continentQuizPath } from '#lib/continentQuizzes.ts';
   import PageHead from '#lib/ui/PageHead.svelte';
 
   const learnMap = homeMap.learn;
@@ -56,6 +57,19 @@
       <p>Test yourself on any region, set up your way.</p>
     </a>
   </div>
+  <section class="continents" aria-labelledby="by-continent">
+    <h2 id="by-continent">Map quiz by continent</h2>
+    <ul>
+      {#each CONTINENT_QUIZZES as quiz (quiz.slug)}
+        <li>
+          <a href={continentQuizPath(quiz)}>
+            <span class="name">{quiz.name}</span>
+            <span class="count">{quiz.size} countries</span>
+          </a>
+        </li>
+      {/each}
+    </ul>
+  </section>
 </main>
 
 <style>
@@ -241,6 +255,67 @@
   @media (max-width: 900px) {
     .grid {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* Links to each continent's quiz page, under the cards. */
+  .continents {
+    margin: 32px 0 48px;
+  }
+  .continents h2 {
+    font: 500 11px/1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dim);
+    padding: 0;
+    margin-bottom: 12px;
+    border: 0;
+  }
+  .continents h2::after {
+    content: none;
+  }
+  .continents ul {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .continents a {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: inherit;
+    text-decoration: none;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .continents a:hover,
+  .continents a:focus-visible {
+    border-color: var(--ink);
+    box-shadow: 0 0 0 1px var(--ink);
+  }
+  .name {
+    font: 500 18px/1.2 var(--serif);
+  }
+  .count {
+    font: 11px/1 var(--mono);
+    letter-spacing: 0.04em;
+    color: var(--dim);
+  }
+  @media (max-width: 900px) {
+    .continents ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 480px) {
+    .continents ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 </style>

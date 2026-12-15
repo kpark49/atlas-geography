@@ -5,6 +5,8 @@
 
   interface Props {
     panels: IslandPanel[];
+    /** Which panels to show at all (default: every one). */
+    shown?: boolean[];
     open: boolean[];
     marks: ReadonlyMap<number, Mark>;
     hover: number | null;
@@ -17,7 +19,7 @@
     onHover: (index: number | null) => void;
   }
 
-  let { panels, open, marks, hover, palette, bottomInset, playable, onToggle, onPick, onHover }: Props = $props();
+  let { panels, shown, open, marks, hover, palette, bottomInset, playable, onToggle, onPick, onHover }: Props = $props();
 
   const canvases: HTMLCanvasElement[] = $state([]);
   const views: (IslandPanelView | null)[] = $state([]);
@@ -79,32 +81,34 @@
 </script>
 
 {#each panels as panel, i (panel.title)}
-  <section
-    class="panel"
-    class:open={open[i]}
-    style={positionStyle(i)}
-    style:width={open[i] ? `${width}px` : 'max-content'}
-    aria-label="{panel.title} close-up"
-    bind:this={sections[i]}
-  >
-    <div class="head">
-      <span>{panel.title}</span>
-      <button class="btn" aria-expanded={open[i]} onclick={() => onToggle(i)}>{open[i] ? 'Hide' : 'Show'}</button>
-    </div>
-    <canvas
-      bind:this={canvases[i]}
-      aria-label="Map of {panel.title}"
-      onpointermove={(e) => {
-        if (e.pointerType === 'touch' || !views[i]) return;
-        onHover(views[i]!.pick(...localPoint(e, i), playable));
-      }}
-      onpointerleave={() => onHover(null)}
-      onclick={(e) => {
-        if (!views[i]) return;
-        onPick(views[i]!.pick(...localPoint(e, i), playable), e.clientX, e.clientY);
-      }}
-    ></canvas>
-  </section>
+  {#if shown?.[i] ?? true}
+    <section
+      class="panel"
+      class:open={open[i]}
+      style={positionStyle(i)}
+      style:width={open[i] ? `${width}px` : 'max-content'}
+      aria-label="{panel.title} close-up"
+      bind:this={sections[i]}
+    >
+      <div class="head">
+        <span>{panel.title}</span>
+        <button class="btn" aria-expanded={open[i]} onclick={() => onToggle(i)}>{open[i] ? 'Hide' : 'Show'}</button>
+      </div>
+      <canvas
+        bind:this={canvases[i]}
+        aria-label="Map of {panel.title}"
+        onpointermove={(e) => {
+          if (e.pointerType === 'touch' || !views[i]) return;
+          onHover(views[i]!.pick(...localPoint(e, i), playable));
+        }}
+        onpointerleave={() => onHover(null)}
+        onclick={(e) => {
+          if (!views[i]) return;
+          onPick(views[i]!.pick(...localPoint(e, i), playable), e.clientX, e.clientY);
+        }}
+      ></canvas>
+    </section>
+  {/if}
 {/each}
 
 <style>
