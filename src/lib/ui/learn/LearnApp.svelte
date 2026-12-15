@@ -252,14 +252,22 @@
     drawOverlays();
   }
 
+  /** Your map's line weights, in pixels: lighter than a lesson's, so the colors carry the map. */
+  const HUB_LINES = { border: 0.35, coast: 0.35, continent: 1.3, upNext: 1.8, hover: 1.8 };
+  const LESSON_LINES = { border: 0.7, coast: 0.65 };
+  $effect(() => {
+    const lines = mode === 'hub' ? HUB_LINES : LESSON_LINES;
+    if (status === 'ready') stage?.setLineWidths(lines);
+  });
+
   function drawOverlays(): void {
     if (!stage) return;
     const ink = palette.ink;
     const list: MapOverlay[] = [];
     if (mode === 'hub') {
-      for (const path of learnMap.continents.values()) list.push({ path, color: ink, width: 1.2, alpha: 0.5 });
-      if (upNext) list.push({ path: learnMap.continents.get(upNext.continent)!, color: palette.target, width: 2.6 });
-      if (hovered) list.push({ path: learnMap.continents.get(hovered)!, color: ink, width: 2 });
+      for (const path of learnMap.continents.values()) list.push({ path, color: ink, width: HUB_LINES.continent, alpha: 0.5 });
+      if (upNext) list.push({ path: learnMap.continents.get(upNext.continent)!, color: palette.target, width: HUB_LINES.upNext });
+      if (hovered) list.push({ path: learnMap.continents.get(hovered)!, color: ink, width: HUB_LINES.hover });
     }
     if (mode === 'lesson' && scope.region) {
       // The region's own edge, crisp against the quiet land around it.

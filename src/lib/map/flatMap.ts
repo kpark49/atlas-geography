@@ -84,6 +84,8 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 
 export class FlatMapView {
   readonly map: MapData;
+  /** Country border and coastline widths, in screen pixels. */
+  lines = { border: 0.7, coast: 0.65 };
   private readonly context: CanvasRenderingContext2D;
   /** Off-screen context used only for point-in-path tests in map units. */
   private readonly hitContext: CanvasRenderingContext2D;
@@ -365,10 +367,10 @@ export class FlatMapView {
     }
 
     c.strokeStyle = palette.border;
-    c.lineWidth = 0.7 / k;
+    c.lineWidth = this.lines.border / k;
     c.stroke(level.borders);
     c.strokeStyle = palette.coast;
-    c.lineWidth = 0.65 / k;
+    c.lineWidth = this.lines.coast / k;
     c.stroke(level.coast);
     if (this.framed) {
       c.strokeStyle = palette.edge;

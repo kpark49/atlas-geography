@@ -288,6 +288,12 @@ export class MapStage {
     this.invalidate();
   }
 
+  /** Country border and coastline widths on the flat map, in screen pixels. */
+  setLineWidths(lines: { border: number; coast: number }): void {
+    this.flat.lines = { ...lines };
+    this.invalidate();
+  }
+
   /** Names placed on the flat map. */
   setLabels(labels: readonly MapLabel[]): void {
     this.labels = labels;
