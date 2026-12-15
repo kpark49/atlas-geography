@@ -1,6 +1,7 @@
 <script lang="ts">
   import homeMap from '#data/generated/home-map.json';
   import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
+  import PageHead from '#lib/ui/PageHead.svelte';
 
   const learnMap = homeMap.learn;
 
@@ -8,13 +9,12 @@
   const QUIZ_MARKS: Record<string, 'ok' | 'no'> = { BRA: 'ok', EGY: 'ok', IND: 'ok', AUS: 'ok', CAN: 'ok', ARG: 'no' };
 </script>
 
-<svelte:head>
-  <title>Atlas – Free Geography Quiz & Learning Game</title>
-  <meta
-    name="description"
-    content="Learn and test world geography with a customizable world map quiz. Free, fast, no account needed."
-  />
-</svelte:head>
+<PageHead
+  title="Atlas – Free Geography Quiz & Learning Game"
+  description="Learn and test world geography with a customizable world map quiz. Free, fast, no account needed."
+  path="/"
+  schema={{ '@type': 'WebSite', name: 'Atlas', description: 'Learn the map. Master the map. A free world map quiz and guided learning mode.' }}
+/>
 
 <header>
   <div class="wrap">
@@ -24,7 +24,7 @@
 </header>
 
 <main class="wrap">
-  <h1>Game modes</h1>
+  <h1>Learn the world map</h1>
   <div class="grid">
     <a class="card" href="/learn">
       <h2>Learn</h2>
