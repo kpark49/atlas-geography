@@ -1,10 +1,16 @@
 <script lang="ts">
   import homeMap from '#data/generated/home-map.json';
   import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
-  import { CONTINENT_QUIZZES, continentQuizPath } from '#lib/continentQuizzes.ts';
+  import { MAP_QUIZZES, mapQuizPath } from '#lib/mapQuizzes.ts';
   import PageHead from '#lib/ui/PageHead.svelte';
 
   const learnMap = homeMap.learn;
+
+  /** Links to each region's quiz page, continents first. */
+  const QUIZ_LINKS = [
+    { id: 'by-continent', title: 'Map quiz by continent', quizzes: MAP_QUIZZES.filter((q) => q.kind === 'continent') },
+    { id: 'more-quizzes', title: 'More map quizzes', quizzes: MAP_QUIZZES.filter((q) => q.kind === 'region') },
+  ];
 
   /** How the countries on the Quiz card's map are marked, as if mid-round. */
   const QUIZ_MARKS: Record<string, 'ok' | 'no'> = { BRA: 'ok', EGY: 'ok', IND: 'ok', AUS: 'ok', CAN: 'ok', ARG: 'no' };
@@ -57,19 +63,21 @@
       <p>Test yourself on any region, set up your way.</p>
     </a>
   </div>
-  <section class="continents" aria-labelledby="by-continent">
-    <h2 id="by-continent">Map quiz by continent</h2>
-    <ul>
-      {#each CONTINENT_QUIZZES as quiz (quiz.slug)}
-        <li>
-          <a href={continentQuizPath(quiz)}>
-            <span class="name">{quiz.name}</span>
-            <span class="count">{quiz.size} countries</span>
-          </a>
-        </li>
-      {/each}
-    </ul>
-  </section>
+  {#each QUIZ_LINKS as group (group.id)}
+    <section class="quiz-links" aria-labelledby={group.id}>
+      <h2 id={group.id}>{group.title}</h2>
+      <ul>
+        {#each group.quizzes as quiz (quiz.slug)}
+          <li>
+            <a href={mapQuizPath(quiz)}>
+              <span class="name">{quiz.name}</span>
+              <span class="count">{quiz.size} countries</span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/each}
 </main>
 
 <style>
@@ -258,11 +266,14 @@
     }
   }
 
-  /* Links to each continent's quiz page, under the cards. */
-  .continents {
-    margin: 32px 0 48px;
+  /* Links to each region's quiz page, under the cards. */
+  .quiz-links {
+    margin-top: 32px;
   }
-  .continents h2 {
+  .quiz-links:last-of-type {
+    margin-bottom: 48px;
+  }
+  .quiz-links h2 {
     font: 500 11px/1 var(--mono);
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -271,10 +282,10 @@
     margin-bottom: 12px;
     border: 0;
   }
-  .continents h2::after {
+  .quiz-links h2::after {
     content: none;
   }
-  .continents ul {
+  .quiz-links ul {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 12px;
@@ -282,7 +293,11 @@
     padding: 0;
     list-style: none;
   }
-  .continents a {
+  .quiz-links li {
+    display: flex;
+  }
+  .quiz-links a {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -295,8 +310,8 @@
       border-color 0.15s,
       box-shadow 0.15s;
   }
-  .continents a:hover,
-  .continents a:focus-visible {
+  .quiz-links a:hover,
+  .quiz-links a:focus-visible {
     border-color: var(--ink);
     box-shadow: 0 0 0 1px var(--ink);
   }
@@ -309,12 +324,12 @@
     color: var(--dim);
   }
   @media (max-width: 900px) {
-    .continents ul {
+    .quiz-links ul {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
   @media (max-width: 480px) {
-    .continents ul {
+    .quiz-links ul {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }

@@ -1,31 +1,53 @@
-/** The quiz's continent pages, such as /africa-map-quiz: one per continent, for people searching for that quiz. */
-import type { Continent } from '#lib/countries.ts';
-import { regionSize } from '#lib/games/regions.ts';
+/**
+ * The quiz's own pages for one part of the world, such as /africa-map-quiz
+ * or /middle-east-map-quiz: one per continent and per smaller region, for
+ * people searching for that quiz.
+ */
+import { regionSize, type RegionChip } from '#lib/games/regions.ts';
 
-export interface ContinentQuiz {
+export interface MapQuiz {
   /** The first part of the page's path: /{slug}-map-quiz. */
   slug: string;
-  continent: Continent;
-  /** The continent's name written out, for titles. */
+  /** The region a round asks. */
+  region: RegionChip;
+  /** The region's name, for titles: "Middle East". */
   name: string;
+  /** The name inside a sentence: "the Middle East". */
+  inSentence: string;
+  kind: 'continent' | 'region';
   /** How many playable countries the quiz asks. */
   size: number;
 }
 
-const NAMES: [slug: string, continent: Continent, name: string][] = [
-  ['africa', 'Africa', 'Africa'],
-  ['asia', 'Asia', 'Asia'],
-  ['europe', 'Europe', 'Europe'],
-  ['north-america', 'N. America', 'North America'],
-  ['south-america', 'S. America', 'South America'],
-  ['oceania', 'Oceania', 'Oceania'],
+const QUIZZES: [slug: string, region: RegionChip, name: string, kind: MapQuiz['kind'], inSentence?: string][] = [
+  ['africa', 'Africa', 'Africa', 'continent'],
+  ['asia', 'Asia', 'Asia', 'continent'],
+  ['europe', 'Europe', 'Europe', 'continent'],
+  ['north-america', 'N. America', 'North America', 'continent'],
+  ['south-america', 'S. America', 'South America', 'continent'],
+  ['oceania', 'Oceania', 'Oceania', 'continent'],
+  ['caribbean', 'Caribbean', 'Caribbean', 'region', 'the Caribbean'],
+  ['central-america', 'Central America', 'Central America', 'region'],
+  ['middle-east', 'Middle East', 'Middle East', 'region', 'the Middle East'],
+  ['east-asia', 'East Asia', 'East Asia', 'region'],
+  ['southeast-asia', 'Southeast Asia', 'Southeast Asia', 'region'],
+  ['south-asia', 'South Asia', 'South Asia', 'region'],
+  ['central-asia', 'Central Asia', 'Central Asia', 'region'],
+  ['balkans', 'Balkans', 'Balkans', 'region', 'the Balkans'],
+  ['nordic-countries', 'Nordic', 'Nordic Countries', 'region', 'the Nordic region'],
+  ['west-africa', 'West Africa', 'West Africa', 'region'],
+  ['east-africa', 'East Africa', 'East Africa', 'region'],
+  ['southern-africa', 'Southern Africa', 'Southern Africa', 'region'],
+  ['pacific-islands', 'Pacific Islands', 'Pacific Islands', 'region', 'the Pacific Islands'],
 ];
 
-export const CONTINENT_QUIZZES: readonly ContinentQuiz[] = NAMES.map(([slug, continent, name]) => ({
+export const MAP_QUIZZES: readonly MapQuiz[] = QUIZZES.map(([slug, region, name, kind, inSentence]) => ({
   slug,
-  continent,
+  region,
   name,
-  size: regionSize(continent),
+  inSentence: inSentence ?? name,
+  kind,
+  size: regionSize(region),
 }));
 
-export const continentQuizPath = (quiz: ContinentQuiz): string => `/${quiz.slug}-map-quiz`;
+export const mapQuizPath = (quiz: MapQuiz): string => `/${quiz.slug}-map-quiz`;

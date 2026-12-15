@@ -1,16 +1,16 @@
 <script lang="ts">
   import QuizApp from '#lib/ui/quiz/QuizApp.svelte';
   import PageHead from '#lib/ui/PageHead.svelte';
-  import { continentQuizPath, type ContinentQuiz } from '#lib/continentQuizzes.ts';
+  import { mapQuizPath, type MapQuiz } from '#lib/mapQuizzes.ts';
 
-  let { data }: { data: { quiz: ContinentQuiz } } = $props();
+  let { data }: { data: { quiz: MapQuiz } } = $props();
   const quiz = $derived(data.quiz);
 </script>
 
 <PageHead
   title="{quiz.name} Map Quiz – Atlas"
-  description="Can you find all {quiz.size} countries of {quiz.name} on the map? A free, fast {quiz.name} map quiz: click each country, or type its name. Flat map or 3D globe, no account needed."
-  path={continentQuizPath(quiz)}
+  description="Can you find all {quiz.size} countries of {quiz.inSentence} on the map? A free, fast {quiz.name} map quiz: click each country, or type its name. Flat map or 3D globe, no account needed."
+  path={mapQuizPath(quiz)}
   schema={{
     '@type': 'WebApplication',
     name: `${quiz.name} Map Quiz`,
@@ -23,5 +23,5 @@
 
 <h1 class="visually-hidden">{quiz.name} Map Quiz</h1>
 {#key quiz.slug}
-  <QuizApp continent={quiz.continent} />
+  <QuizApp region={quiz.region} />
 {/key}
