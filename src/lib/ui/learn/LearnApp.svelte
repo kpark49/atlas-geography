@@ -972,11 +972,10 @@
             </div>
             {#each lesson.order as id (id)}
               {@const level = levelOf(progress, id)}
+              {@const word = ['Not started', 'Weak', 'Getting there', 'Solid'][level]}
               <div class="line">
                 <span>{level ? nameOf(id) : '· · ·'}{progress.countries[id]?.named ? ' ★' : ''}</span>
-                <span class="pips" aria-label="{['Not started', 'Weak', 'Getting there', 'Solid'][level]}">
-                  {#each [1, 2, 3] as pip (pip)}<i class:on={pip <= level}></i>{/each}
-                </span>
+                <i class="pip {['muted', 'weak', 'fair', 'solid'][level]}" role="img" aria-label={word} title={word}></i>
               </div>
             {/each}
             {#if lesson.order.some((id) => progress.countries[id]?.named)}
@@ -1293,19 +1292,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .pips {
-    display: flex;
+  /* One square per country, in the map key's colors: blank, red, yellow, green. */
+  .pip {
     flex: none;
-    gap: 3px;
-  }
-  .pips i {
-    width: 9px;
-    height: 9px;
-    border: 1px solid var(--border);
-  }
-  .pips i.on {
-    background: var(--correct);
-    border-color: var(--correct);
+    width: 10px;
+    height: 10px;
+    border: 1px solid var(--coast);
   }
   .foot {
     border-top: 1px solid var(--divider);
