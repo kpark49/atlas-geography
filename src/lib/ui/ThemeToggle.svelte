@@ -34,6 +34,13 @@
   .btn {
     padding: 8px 10px;
   }
+  /* Fingers need a bigger target than a mouse pointer. */
+  @media (pointer: coarse) {
+    .btn {
+      min-height: 44px;
+      padding: 8px 14px;
+    }
+  }
   .to-light,
   :global(:root.dark) .to-dark {
     display: none;

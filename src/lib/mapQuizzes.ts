@@ -53,3 +53,21 @@ export const MAP_QUIZZES: readonly MapQuiz[] = QUIZZES.map(([slug, region, name,
 
 export const mapQuizPath = (quiz: MapQuiz): string => `/${quiz.slug}-map-quiz`;
 export const flagQuizPath = (quiz: MapQuiz): string => `/${quiz.slug}-flag-quiz`;
+
+/**
+ * How the home page's index groups the quizzes: each part of the world with the
+ * smaller regions inside it, so every quiz has one obvious place. Slugs only.
+ */
+export const QUIZ_GROUPS: readonly { slug: string; within: readonly string[] }[] = [
+  { slug: 'africa', within: ['west-africa', 'east-africa', 'southern-africa'] },
+  { slug: 'americas', within: ['north-america', 'south-america', 'central-america', 'caribbean'] },
+  { slug: 'asia', within: ['middle-east', 'east-asia', 'southeast-asia', 'south-asia', 'central-asia'] },
+  { slug: 'europe', within: ['balkans', 'nordic-countries'] },
+  { slug: 'oceania', within: ['pacific-islands'] },
+];
+
+export const quizBySlug = (slug: string): MapQuiz => {
+  const quiz = MAP_QUIZZES.find((q) => q.slug === slug);
+  if (!quiz) throw new Error(`No map quiz with slug ${slug}`);
+  return quiz;
+};
