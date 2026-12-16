@@ -76,7 +76,7 @@ export class MapStage {
   /** Countries drawn with a clickable dot on the flat map, and on the globe (which adds the panels' islands). */
   private readonly dotIndexes: number[];
   private readonly globeDotIndexes: number[];
-  /** Island-panel countries that also get a dot on the flat map, because their panel is closed or hidden. */
+  /** Island-panel countries, which always get a dot on the flat map too (at their label point). */
   private islandDots = new Set<number>();
   private overlays: readonly MapOverlay[] = [];
   private labels: readonly MapLabel[] = [];

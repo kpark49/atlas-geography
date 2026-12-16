@@ -634,10 +634,12 @@
     void switchView(next).then(beginQuestionMap);
   });
 
-  // On the flat map, a closed or hidden island panel hands its countries back to the map as dots.
+  // On the flat map, the island panels' countries always keep a dot where they really are, so the
+  // Caribbean and the Pacific stay visible on the world map; an open panel adds a close-up beside it.
+  // (Reading status re-runs this once the map exists: the stage itself isn't reactive.)
   $effect(() => {
-    const dotted = panels.flatMap((panel, i) => (showPanels && panelsOpen[i] && panelShown[i] ? [] : panel.dots.map((dot) => dot.index)));
-    stage?.setIslandDots(dotted);
+    const dotted = panels.flatMap((panel) => panel.dots.map((dot) => dot.index));
+    if (status === 'ready') stage?.setIslandDots(dotted);
   });
 
   $effect(() => {
