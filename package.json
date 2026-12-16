@@ -11,6 +11,7 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "build:map": "node scripts/build-map-data.ts",
+    "build:land": "node scripts/build-land-mask.ts",
     "record:names": "node scripts/record-names.ts"
   },
   "devDependencies": {
