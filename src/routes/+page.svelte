@@ -3,6 +3,7 @@
   import homeMap from '#data/generated/home-map.json';
   import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
   import PageHead from '#lib/ui/PageHead.svelte';
+  import AsciiGlobe from '#lib/ui/AsciiGlobe.svelte';
   import { MAP_QUIZZES, QUIZ_GROUPS, flagQuizPath, mapQuizPath, quizBySlug } from '#lib/mapQuizzes.ts';
   import { store } from '#lib/state/storage.ts';
   import { flagQuizStatsSchema, quizStatsSchema, type QuizStats } from '#lib/state/settings.ts';
@@ -211,7 +212,10 @@
       </div>
       <a class="close-go" href="/learn">Start learning</a>
     </div>
-    <p class="big-word" aria-hidden="true">Atlas</p>
+    <div class="word-row">
+      <p class="big-word" aria-hidden="true">Atlas</p>
+      <div class="globe"><AsciiGlobe /></div>
+    </div>
     <div class="foot-cols">
       <div class="foot-brand">
         <a class="foot-logo" href="/">Atlas</a>
@@ -688,8 +692,22 @@
   .close-go:active {
     transform: translateY(1px);
   }
+  .word-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+    margin: 40px 0 32px;
+  }
+  /* The ASCII globe in the footer's corner, opposite the name. */
+  .globe {
+    flex: none;
+    width: clamp(140px, 22vw, 280px);
+    aspect-ratio: 1;
+    color: #fff;
+  }
   .big-word {
-    margin: 56px 0 40px;
+    margin: 0;
     font: 400 clamp(72px, 13vw, 180px)/1 var(--serif);
     letter-spacing: -0.03em;
   }
