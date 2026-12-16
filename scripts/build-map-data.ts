@@ -635,6 +635,16 @@ const LEARN_MAP_PICK = 'BRA';
 /** Where the question mark sits on Brazil, as [longitude, latitude]. */
 const LEARN_MAP_MARK: [number, number] = [-53, -10];
 
+/** The Quiz card's map, as if mid-round: right and wrong answers, each with a ✓ or ✗ placed at [longitude, latitude], so color is never the only sign. */
+const QUIZ_MAP_MARKS: { id: string; mark: 'ok' | 'no'; at: [number, number] }[] = [
+  { id: 'BRA', mark: 'ok', at: [-52, -10] },
+  { id: 'EGY', mark: 'ok', at: [29.5, 26.5] },
+  { id: 'IND', mark: 'ok', at: [78.5, 21] },
+  { id: 'AUS', mark: 'ok', at: [134, -25] },
+  { id: 'CAN', mark: 'ok', at: [-102, 57] },
+  { id: 'ARG', mark: 'no', at: [-65, -36] },
+];
+
 /** Width and height of the small maps on the home page's cards. */
 const HOME_MAP_WIDTH = 560;
 const HOME_MAP_HEIGHT = 330;
@@ -684,6 +694,10 @@ function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPo
     width: HOME_MAP_WIDTH,
     height: HOME_MAP_HEIGHT,
     countries: kept.map((k) => ({ id: k.id, d: path(k.feature) ?? '' })).filter((c) => c.d),
+    quizMarks: QUIZ_MAP_MARKS.map(({ id, mark, at }) => {
+      const [x, y] = projection(at) ?? [0, 0];
+      return { id, mark, x: round(x, 1), y: round(y, 1) };
+    }),
     learn: {
       countries: kept
         .map((k) => ({
