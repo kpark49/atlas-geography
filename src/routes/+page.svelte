@@ -203,15 +203,8 @@
   </section>
 </main>
 
-<footer aria-labelledby="close-title">
+<footer>
   <div class="wrap">
-    <div class="close">
-      <div>
-        <h2 id="close-title">Start learning free</h2>
-        <p>The first lesson covers South America's 12 countries.</p>
-      </div>
-      <a class="close-go" href="/learn">Start learning</a>
-    </div>
     <div class="word-row">
       <p class="big-word" aria-hidden="true">Atlas</p>
       <div class="globe"><AsciiGlobe /></div>
@@ -647,57 +640,15 @@
     border-top: 1px solid var(--divider);
   }
   footer .wrap {
-    padding-top: 88px;
+    padding-top: 64px;
     padding-bottom: 40px;
-  }
-  .close {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 24px 40px;
-  }
-  .close h2 {
-    font-size: clamp(30px, 3.4vw, 44px);
-    line-height: 1.1;
-    letter-spacing: -0.015em;
-  }
-  .close p {
-    margin-top: 10px;
-    font-size: 17px;
-    color: var(--f-dim);
-  }
-  .close-go {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    padding: 0 22px;
-    font: 500 15px/1 var(--sans);
-    background: #4cc3fa;
-    color: #0f172a;
-    text-decoration: none;
-    transition: background 0.15s;
-  }
-  .close-go::after {
-    content: '\2192';
-    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .close-go:hover {
-    background: #7dd3fc;
-  }
-  .close-go:hover::after {
-    transform: translateX(4px);
-  }
-  .close-go:active {
-    transform: translateY(1px);
   }
   .word-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 24px;
-    margin: 40px 0 32px;
+    margin-bottom: 32px;
   }
   /* The ASCII globe in the footer's corner, opposite the name. */
   .globe {
@@ -817,11 +768,7 @@
       padding: 12px;
     }
     footer .wrap {
-      padding-top: 64px;
-    }
-    .close-go {
-      width: 100%;
-      justify-content: center;
+      padding-top: 48px;
     }
     .foot-cols {
       grid-template-columns: repeat(2, minmax(0, 1fr));
