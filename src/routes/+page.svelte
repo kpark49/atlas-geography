@@ -3,7 +3,7 @@
   import homeMap from '#data/generated/home-map.json';
   import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
   import PageHead from '#lib/ui/PageHead.svelte';
-  import { QUIZ_GROUPS, flagQuizPath, mapQuizPath, quizBySlug } from '#lib/mapQuizzes.ts';
+  import { MAP_QUIZZES, QUIZ_GROUPS, flagQuizPath, mapQuizPath, quizBySlug } from '#lib/mapQuizzes.ts';
   import { store } from '#lib/state/storage.ts';
   import { flagQuizStatsSchema, quizStatsSchema, type QuizStats } from '#lib/state/settings.ts';
   import { learnProgressSchema } from '#lib/learning/progress.ts';
@@ -21,8 +21,16 @@
   const QUIZ_MARKS = new Map(homeMap.quizMarks.map((m) => [m.id, m.mark]));
   const WORLD_SIZE = COURSE_COUNTRIES.length;
 
-  /** The index under the cards: each part of the world, with the smaller regions inside it. */
-  const GROUPS = QUIZ_GROUPS.map((g) => ({ quiz: quizBySlug(g.slug), within: g.within.map(quizBySlug) }));
+  /** The regions section: each part of the world, a world map tinted by continent, then every smaller region. */
+  const PARTS = QUIZ_GROUPS.map((g) => quizBySlug(g.slug));
+  const SMALL_REGIONS = MAP_QUIZZES.filter((q) => q.kind === 'region' && q.slug !== 'americas');
+  const CONTINENT_OF = new Map(REGIONS.flatMap((r) => r.countries.map((id) => [id, r.continent] as const)));
+  const TINT: Record<string, string> = { Africa: 'af', Asia: 'as', Europe: 'eu', 'N. America': 'am', 'S. America': 'am', Oceania: 'oc' };
+  /** The footer's lists: the five parts of the world. */
+  const FOOTER_PARTS = ['africa', 'americas', 'asia', 'europe', 'oceania'].map(quizBySlug);
+
+  /** Each smaller region's four best-known flags, worked out in +page.server.ts when the page is built. */
+  let { data }: { data: { regionFlags: Record<string, string[]> } } = $props();
 
   // What this browser has saved, read after load so the prerendered page stays the same for everyone.
   let learning = $state<{ region: string; solid: number; size: number; total: number } | null>(null);
@@ -146,55 +154,90 @@
     </a>
   </div>
 
-  <section class="index" aria-labelledby="index-title">
-    <h2 id="index-title">Quiz by region</h2>
-    <p class="index-note">Every part of the world has its own map quiz and flag quiz.</p>
+  {#snippet quizLinks(name: string, map: string, flags: string)}
+    <span class="go-links">
+      <a href={map} aria-label="{name} map quiz">Map</a>
+      <a href={flags} aria-label="{name} flag quiz">Flags</a>
+    </span>
+  {/snippet}
 
-    {#snippet quizLinks(name: string, map: string, flags: string)}
-      <span class="links">
-        <a href={map} aria-label="{name} map quiz">Map</a>
-        <a href={flags} aria-label="{name} flag quiz">Flags</a>
-      </span>
-    {/snippet}
-
-    <ul class="groups">
-      <li class="group">
-        <div class="head">
-          <h3>The world</h3>
-          <span class="count">{WORLD_SIZE} countries</span>
+  <section class="regions" aria-labelledby="regions-title">
+    <div class="regions-list">
+      <h2 id="regions-title">Map and flag quizzes by region</h2>
+      <ul class="parts">
+        <li>
+          <b>The world</b><span class="count">{WORLD_SIZE} countries</span>
           {@render quizLinks('World', '/world-map-quiz', '/flag-quiz')}
-        </div>
-      </li>
-      {#each GROUPS as group (group.quiz.slug)}
-        <li class="group">
-          <div class="head">
-            <h3>{group.quiz.name}</h3>
-            <span class="count">{group.quiz.size} countries</span>
-            {@render quizLinks(group.quiz.name, mapQuizPath(group.quiz), flagQuizPath(group.quiz))}
-          </div>
-          <ul class="within">
-            {#each group.within as quiz (quiz.slug)}
-              <li>
-                <span class="name">{quiz.name}</span>
-                <span class="count">{quiz.size}</span>
-                {@render quizLinks(quiz.name, mapQuizPath(quiz), flagQuizPath(quiz))}
-              </li>
-            {/each}
-          </ul>
+        </li>
+        {#each PARTS as q (q.slug)}
+          <li>
+            <b>{q.name}</b><span class="count">{q.size} countries</span>
+            {@render quizLinks(q.name, mapQuizPath(q), flagQuizPath(q))}
+          </li>
+        {/each}
+      </ul>
+    </div>
+    <div class="continents" role="img" aria-label="A world map with each continent in its own colour">
+      <svg viewBox="0 0 {homeMap.width} {homeMap.height}" aria-hidden="true">
+        {#each homeMap.countries as c (c.id)}
+          <path d={c.d} class="t-{TINT[CONTINENT_OF.get(c.id) ?? ''] ?? 'x'}" />
+        {/each}
+      </svg>
+    </div>
+  </section>
+
+  <section class="smaller" aria-labelledby="smaller-title">
+    <h2 id="smaller-title">Quizzes for smaller regions</h2>
+    <ul class="small-list">
+      {#each SMALL_REGIONS as q (q.slug)}
+        <li>
+          <span class="mini-flags" aria-hidden="true">
+            {#each data.regionFlags[q.slug] ?? [] as src (src)}<span><img {src} alt="" width="28" height="19" loading="lazy" /></span>{/each}
+          </span>
+          <b>{q.name}</b>
+          {@render quizLinks(q.name, mapQuizPath(q), flagQuizPath(q))}
         </li>
       {/each}
     </ul>
   </section>
 </main>
 
-<footer>
+<footer aria-labelledby="close-title">
   <div class="wrap">
-    <p class="sign">
-      <span class="brand">Atlas</span>
-      <span>Learn the map. Master the map.</span>
-    </p>
-    <p>Free, with no account. Your progress is saved in this browser, on this device.</p>
-    <p>Flags from flag-icons (MIT). Map data from Natural Earth, via world-atlas.</p>
+    <div class="close">
+      <div>
+        <h2 id="close-title">Start learning free</h2>
+        <p>The first lesson covers South America's 12 countries.</p>
+      </div>
+      <a class="close-go" href="/learn">Start learning</a>
+    </div>
+    <p class="big-word" aria-hidden="true">Atlas</p>
+    <div class="foot-cols">
+      <div class="foot-brand">
+        <a class="foot-logo" href="/">Atlas</a>
+        <p>Lessons and quizzes for the world map.</p>
+      </div>
+      <nav class="foot-col" aria-label="Learn">
+        <h3>Learn</h3>
+        <ul>
+          <li><a href="/learn">Lessons</a></li>
+          <li><a href="/world-map-quiz">World map quiz</a></li>
+          <li><a href="/flag-quiz">World flag quiz</a></li>
+        </ul>
+      </nav>
+      <nav class="foot-col" aria-label="Map quizzes">
+        <h3>Map quizzes</h3>
+        <ul>{#each FOOTER_PARTS as q (q.slug)}<li><a href={mapQuizPath(q)}>{q.name}</a></li>{/each}</ul>
+      </nav>
+      <nav class="foot-col" aria-label="Flag quizzes">
+        <h3>Flag quizzes</h3>
+        <ul>{#each FOOTER_PARTS as q (q.slug)}<li><a href={flagQuizPath(q)}>{q.name}</a></li>{/each}</ul>
+      </nav>
+    </div>
+    <div class="legal">
+      <span>&copy; 2026 Atlas</span>
+      <span>Flags from flag-icons (MIT). Map data from Natural Earth.</span>
+    </div>
   </div>
 </footer>
 
@@ -447,128 +490,259 @@
     background: color-mix(in srgb, var(--surface) 70%, transparent);
   }
 
-  /* The index: an atlas gazetteer, one ruled row per part of the world. */
-  .index {
-    margin-top: 72px;
+  /* Regions: the five parts of the world beside a continent map, then every smaller region with its flags. */
+  .regions {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 48px;
+    align-items: start;
+    margin-top: 96px;
   }
-  .index > h2 {
-    font-size: 30px;
+  .regions h2,
+  .smaller h2 {
+    font-size: clamp(30px, 3.4vw, 44px);
     line-height: 1.1;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
   }
-  .index-note {
-    margin-top: 8px;
-    color: var(--dim);
-    font-size: 16px;
-  }
-  .groups,
-  .within {
+  .parts,
+  .small-list {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .groups {
-    margin-top: 24px;
+  .parts {
+    margin-top: 28px;
   }
-  .group {
-    display: grid;
-    grid-template-columns: 280px minmax(0, 1fr);
-    gap: 12px 32px;
-    padding: 20px 0;
-    border-top: 1px solid var(--divider);
-  }
-  .head {
+  .parts li {
     display: grid;
     grid-template-columns: 1fr auto;
-    align-content: start;
-    gap: 6px 16px;
+    align-items: center;
+    gap: 2px 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--divider);
   }
-  .head h3 {
-    font-size: 24px;
-    line-height: 1.15;
-  }
-  .head .count {
-    grid-column: 1;
-  }
-  .head .links {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: start;
-  }
-  .within {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-    gap: 4px 24px;
-    align-content: start;
-  }
-  .within li {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: baseline;
-    gap: 10px;
-    padding: 6px 0;
-  }
-  .name {
-    font: 500 17px/1.25 var(--serif);
+  .parts b {
+    font: 500 22px/1.2 var(--serif);
   }
   .count {
+    grid-column: 1;
     font: 400 12px/1.4 var(--mono);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     color: var(--dim);
   }
-  .within .links {
-    grid-column: 3;
+  .parts .go-links {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
-  .links {
-    display: inline-flex;
-    gap: 4px;
+  .continents {
+    padding: 24px;
+    background: var(--ocean);
+    border: 1px solid var(--divider);
   }
-  .links a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 32px;
-    padding: 0 8px;
-    font: 500 12px/1 var(--mono);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--ink);
-    border: 1px solid var(--border);
-    text-decoration: none;
-    transition:
-      border-color 0.15s,
-      background 0.15s,
-      color 0.15s;
+  .continents svg {
+    height: auto;
   }
-  .links a:hover {
-    border-color: var(--ink);
-    background: var(--ink);
-    color: var(--bg);
+  .continents path {
+    stroke: var(--surface);
+    stroke-width: 0.5;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .continents .t-af { fill: #ecd38a; }
+  .continents .t-as { fill: #eab3a0; }
+  .continents .t-eu { fill: #9ccbe6; }
+  .continents .t-am { fill: #9ccfae; }
+  .continents .t-oc { fill: #94cfc9; }
+  .continents .t-x { fill: var(--off); }
+  :global(:root.dark) .continents path {
+    stroke: var(--ocean);
+    filter: brightness(0.62) saturate(0.85);
   }
 
-  /* Footer */
-  footer .wrap {
-    display: grid;
-    grid-template-columns: 1.2fr 1fr 1fr;
-    gap: 16px 32px;
-    padding-top: 28px;
-    padding-bottom: 40px;
-    border-top: 1px solid var(--divider);
-    color: var(--dim);
-    font-size: 13px;
-    line-height: 1.6;
+  .smaller {
+    margin-top: 96px;
   }
-  .sign {
-    display: flex;
-    flex-direction: column;
+  .small-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 40px;
+    margin-top: 28px;
+  }
+  .small-list li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+    min-height: 72px;
+    border-bottom: 1px solid var(--divider);
+    transition: background-color 0.2s ease;
+  }
+  .small-list li:hover {
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+  .small-list b {
+    font: 500 20px/1.2 var(--serif);
+  }
+  .mini-flags {
+    display: grid;
+    grid-template-columns: repeat(2, 22px);
     gap: 2px;
   }
-  .brand {
-    font: 500 22px/1.1 var(--serif);
-    color: var(--ink);
+  .mini-flags span {
+    display: block;
+    aspect-ratio: 3 / 2;
+    outline: 1px solid var(--divider);
   }
-  .sign span:not(.brand) {
-    font-family: var(--serif);
-    font-size: 16px;
+  .mini-flags img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* Map and Flags: plain links with an arrow and a drawn underline. */
+  .go-links {
+    display: inline-flex;
+    gap: 20px;
+  }
+  .go-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    font: 500 14px/1 var(--sans);
+    color: var(--ink);
+    text-decoration: none;
+    background: linear-gradient(currentColor, currentColor) 0 calc(100% - 4px) / 100% 1px no-repeat;
+    transition: background-size 0.25s ease, color 0.15s;
+  }
+  .go-links a::after {
+    content: '\2192';
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .go-links a:hover {
+    color: var(--sky);
+  }
+  .go-links a:hover::after {
+    transform: translateX(3px);
+  }
+
+  /* Footer: a dark closing band, the call to start, the name set large, then the site's links. */
+  footer {
+    --f-bg: #0f172a;
+    --f-ink: #eef1f7;
+    --f-dim: #a7b1c4;
+    --f-line: #2a3650;
+    background: var(--f-bg);
+    color: var(--f-ink);
+  }
+  :global(:root.dark) footer {
+    --f-bg: #121a29;
+    border-top: 1px solid var(--divider);
+  }
+  footer .wrap {
+    padding-top: 88px;
+    padding-bottom: 40px;
+  }
+  .close {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px 40px;
+  }
+  .close h2 {
+    font-size: clamp(30px, 3.4vw, 44px);
+    line-height: 1.1;
+    letter-spacing: -0.015em;
+  }
+  .close p {
+    margin-top: 10px;
+    font-size: 17px;
+    color: var(--f-dim);
+  }
+  .close-go {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 22px;
+    font: 500 15px/1 var(--sans);
+    background: #4cc3fa;
+    color: #0f172a;
+    text-decoration: none;
+    transition: background 0.15s;
+  }
+  .close-go::after {
+    content: '\2192';
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .close-go:hover {
+    background: #7dd3fc;
+  }
+  .close-go:hover::after {
+    transform: translateX(4px);
+  }
+  .close-go:active {
+    transform: translateY(1px);
+  }
+  .big-word {
+    margin: 56px 0 40px;
+    font: 400 clamp(72px, 13vw, 180px)/1 var(--serif);
+    letter-spacing: -0.03em;
+  }
+  .foot-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+    gap: 32px;
+  }
+  .foot-logo {
+    font: 500 22px/1.1 var(--serif);
+    color: var(--f-ink);
+    text-decoration: none;
+  }
+  .foot-brand p {
+    margin-top: 12px;
+    max-width: 24ch;
+    font: 400 17px/1.45 var(--serif);
+    color: var(--f-ink);
+  }
+  .foot-col h3 {
+    font: 400 12px/1.4 var(--sans);
+    color: var(--f-dim);
+  }
+  .foot-col ul {
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 10px;
+  }
+  .foot-col a {
+    color: var(--f-ink);
+    font-size: 14px;
+    text-decoration: none;
+  }
+  .foot-col a:hover {
+    color: #7dd3fc;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .legal {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 24px;
+    margin-top: 56px;
+    padding-top: 20px;
+    border-top: 1px solid var(--f-line);
+    font-size: 12px;
+    color: var(--f-dim);
+  }
+  footer :focus-visible {
+    outline-color: #7dd3fc;
   }
 
   @media (max-width: 900px) {
@@ -586,11 +760,22 @@
     .learn h2 {
       font-size: 32px;
     }
-    .group {
+    .regions {
       grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+      margin-top: 72px;
     }
-    footer .wrap {
-      grid-template-columns: minmax(0, 1fr);
+    .smaller {
+      margin-top: 72px;
+    }
+    .small-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .foot-cols {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .foot-brand {
+      grid-column: 1 / -1;
     }
   }
   @media (max-width: 640px) {
@@ -600,15 +785,38 @@
     .cards {
       grid-template-columns: minmax(0, 1fr);
     }
+    .small-list {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .small-list li {
+      min-height: 56px;
+      gap: 12px;
+    }
+    .small-list b {
+      font-size: 18px;
+    }
+    .continents {
+      padding: 12px;
+    }
+    footer .wrap {
+      padding-top: 64px;
+    }
+    .close-go {
+      width: 100%;
+      justify-content: center;
+    }
+    .foot-cols {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   /* Fingers need bigger targets than a mouse pointer. */
   @media (pointer: coarse) {
-    .links a {
+    .go-links a {
       min-height: 44px;
-      padding: 0 12px;
     }
-    .within li {
-      padding: 2px 0;
+    .foot-col a {
+      display: inline-block;
+      padding: 6px 0;
     }
   }
 </style>
