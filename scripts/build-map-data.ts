@@ -668,7 +668,7 @@ function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPo
       const coordinates = parts.filter((part) => part === largest || geoArea({ type: 'Polygon', coordinates: part }) > HOME_MAP_MIN_AREA);
       return { id: ids[i], feature: { ...feature, geometry: { type: 'MultiPolygon', coordinates } } as Feature<MultiPolygon> };
     });
-  const globe = homeGlobe(kept);
+  const globe = homeGlobe(topology, original, ids);
   kept.splice(names.indexOf('Antarctica'), 1);
   const projection = geoNaturalEarth1()
     .rotate([-ROTATION, 0])
@@ -718,19 +718,33 @@ function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPo
 /** Which colour each country takes on the home page's globe: its part of the world, or 'x' for land that is not a quiz country. */
 const GLOBE_TINT: Record<string, string> = { Africa: 'af', Asia: 'as', Europe: 'eu', 'N. America': 'na', 'S. America': 'sa', Oceania: 'oc' };
 
+/** The home page globe is drawn larger than the flat map and turns, so it keeps more coastline and smaller islands. */
+const HOME_GLOBE_WEIGHT = 2e-5;
+const HOME_GLOBE_MIN_AREA = 2e-5;
+
 /**
- * The home page's spinning globe: the same simplified countries in longitude and
- * latitude (0.1° is plenty at its size), grouped by part of the world so the page
- * fills each group in one go. Loaded only when the regions section comes near.
+ * The home page's spinning globe: the countries in longitude and latitude (0.1° is
+ * plenty at its size), simplified on their own and grouped by part of the world so
+ * the page fills each group in one go. Loaded only when the regions section comes near.
  */
-function homeGlobe(kept: { id: string; feature: Feature<MultiPolygon> }[]) {
+function homeGlobe(topology: AnyTopology, original: Feature<Polygon | MultiPolygon>[], ids: string[]) {
+  const simple = simplifier.simplify(simplifier.presimplify(structuredClone(topology), simplifier.sphericalTriangleArea), HOME_GLOBE_WEIGHT);
+  const features = (topojson.feature(simple, simple.objects.countries) as unknown as { features: Feature<Polygon | MultiPolygon>[] }).features
+    .map((feature, i) => (!feature.geometry || geoArea(feature) > 2 * Math.PI ? original[i] : feature));
   const continentOf = new Map(REGIONS.flatMap((r) => r.countries.map((id) => [id, r.continent] as const)));
   const groups: Record<string, Position[][][]> = {};
-  for (const { id, feature } of kept) {
-    const tint = GLOBE_TINT[continentOf.get(id) ?? ''] ?? 'x';
-    const parts = feature.geometry.coordinates.map((part) => part.map((ring) => ring.map(([lon, lat]) => [round(lon, 1), round(lat, 1)])));
-    (groups[tint] ??= []).push(...parts);
-  }
+  features.forEach((feature, i) => {
+    const tint = GLOBE_TINT[continentOf.get(ids[i]) ?? ''] ?? 'x';
+    const parts = partsOf(feature.geometry);
+    const largest = parts.reduce((a, b) => (geoArea({ type: 'Polygon', coordinates: b }) > geoArea({ type: 'Polygon', coordinates: a }) ? b : a));
+    for (const part of parts) {
+      if (part !== largest && geoArea({ type: 'Polygon', coordinates: part }) <= HOME_GLOBE_MIN_AREA) continue;
+      const rings = part
+        .map((ring) => ring.map(([lon, lat]) => [round(lon, 1), round(lat, 1)]).filter((p, j, r) => j === 0 || p[0] !== r[j - 1][0] || p[1] !== r[j - 1][1]))
+        .filter((ring) => ring.length >= 4);
+      if (rings.length) (groups[tint] ??= []).push(rings);
+    }
+  });
   return groups;
 }
 
