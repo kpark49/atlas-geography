@@ -4,7 +4,8 @@
   import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
   import PageHead from '#lib/ui/PageHead.svelte';
   import AsciiGlobe from '#lib/ui/AsciiGlobe.svelte';
-  import { MAP_QUIZZES, QUIZ_GROUPS, flagQuizPath, mapQuizPath, quizBySlug } from '#lib/mapQuizzes.ts';
+  import RegionGlobe, { type GlobePart } from '#lib/ui/RegionGlobe.svelte';
+  import { MAP_QUIZZES, flagQuizPath, mapQuizPath, quizBySlug } from '#lib/mapQuizzes.ts';
   import { store } from '#lib/state/storage.ts';
   import { flagQuizStatsSchema, quizStatsSchema, type QuizStats } from '#lib/state/settings.ts';
   import { learnProgressSchema } from '#lib/learning/progress.ts';
@@ -23,10 +24,13 @@
   const WORLD_SIZE = COURSE_COUNTRIES.length;
 
   /** The regions section: each part of the world, a world map tinted by continent, then every smaller region. */
-  const PARTS = QUIZ_GROUPS.map((g) => quizBySlug(g.slug));
+  /** The six continents, the Americas as two, so each has its own colour on the globe. */
+  const PARTS = ['africa', 'north-america', 'south-america', 'asia', 'europe', 'oceania'].map(quizBySlug);
   const SMALL_REGIONS = MAP_QUIZZES.filter((q) => q.kind === 'region' && q.slug !== 'americas');
-  const CONTINENT_OF = new Map(REGIONS.flatMap((r) => r.countries.map((id) => [id, r.continent] as const)));
-  const TINT: Record<string, string> = { Africa: 'af', Asia: 'as', Europe: 'eu', 'N. America': 'am', 'S. America': 'am', Oceania: 'oc' };
+  /** Which part of the globe each row turns it to. */
+  const PART_OF: Record<string, GlobePart> = { africa: 'af', 'north-america': 'na', 'south-america': 'sa', asia: 'as', europe: 'eu', oceania: 'oc' };
+  /** The part of the world the pointer or keyboard is on in the list; the globe turns to face it. */
+  let globeFocus = $state<GlobePart | null>(null);
   /** The footer's lists: the five parts of the world. */
   const FOOTER_PARTS = ['africa', 'americas', 'asia', 'europe', 'oceania'].map(quizBySlug);
 
@@ -165,25 +169,25 @@
   <section class="regions" aria-labelledby="regions-title">
     <div class="regions-list">
       <h2 id="regions-title">Map and flag quizzes by region</h2>
-      <ul class="parts">
-        <li>
+      <ul class="parts" onpointerleave={() => (globeFocus = null)} onfocusout={() => (globeFocus = null)}>
+        <li onpointerenter={() => (globeFocus = null)}>
           <b>The world</b><span class="count">{WORLD_SIZE} countries</span>
           {@render quizLinks('World', '/world-map-quiz', '/flag-quiz')}
         </li>
         {#each PARTS as q (q.slug)}
-          <li>
+          <li
+            class:on={globeFocus === PART_OF[q.slug]}
+            onpointerenter={() => (globeFocus = PART_OF[q.slug])}
+            onfocusin={() => (globeFocus = PART_OF[q.slug])}
+          >
             <b>{q.name}</b><span class="count">{q.size} countries</span>
             {@render quizLinks(q.name, mapQuizPath(q), flagQuizPath(q))}
           </li>
         {/each}
       </ul>
     </div>
-    <div class="continents" role="img" aria-label="A world map with each continent in its own colour">
-      <svg viewBox="0 0 {homeMap.width} {homeMap.height}" aria-hidden="true">
-        {#each homeMap.countries as c (c.id)}
-          <path d={c.d} class="t-{TINT[CONTINENT_OF.get(c.id) ?? ''] ?? 'x'}" />
-        {/each}
-      </svg>
+    <div class="continents" role="img" aria-label="A turning globe with each continent in its own colour">
+      <RegionGlobe focus={globeFocus} />
     </div>
   </section>
 
@@ -533,29 +537,20 @@
     grid-column: 2;
     grid-row: 1 / span 2;
   }
+  /* A square globe beside the list, as tall as the list itself. */
   .continents {
-    padding: 24px;
-    background: var(--ocean);
-    border: 1px solid var(--divider);
+    width: 100%;
+    max-width: 540px;
+    aspect-ratio: 1;
+    justify-self: center;
+    align-self: center;
   }
-  .continents svg {
-    height: auto;
+  .parts li {
+    transition: padding-left 0.2s ease;
   }
-  .continents path {
-    stroke: var(--surface);
-    stroke-width: 0.5;
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
-  }
-  .continents .t-af { fill: #ecd38a; }
-  .continents .t-as { fill: #eab3a0; }
-  .continents .t-eu { fill: #9ccbe6; }
-  .continents .t-am { fill: #9ccfae; }
-  .continents .t-oc { fill: #94cfc9; }
-  .continents .t-x { fill: var(--off); }
-  :global(:root.dark) .continents path {
-    stroke: var(--ocean);
-    filter: brightness(0.62) saturate(0.85);
+  .parts li.on {
+    padding-left: 10px;
+    box-shadow: inset 2px 0 0 var(--sky);
   }
 
   .smaller {
@@ -763,9 +758,6 @@
     }
     .small-list b {
       font-size: 18px;
-    }
-    .continents {
-      padding: 12px;
     }
     footer .wrap {
       padding-top: 48px;

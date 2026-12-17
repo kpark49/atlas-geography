@@ -560,7 +560,9 @@ function main() {
     graticule: encodeGlobe(geoGraticule10(), 1),
   });
   write('panels.json', panels);
-  write('home-map.json', buildHomeMap(topology, original, facts.map((f) => f.id), names));
+  const home = buildHomeMap(topology, original, facts.map((f) => f.id), names);
+  write('home-map.json', home.map);
+  write('home-globe.json', home.globe);
   write('learn-map.json', buildLearnMap(medium.topology, original, facts.map((f) => f.id), projection, encodeFlat));
 }
 
@@ -665,8 +667,9 @@ function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPo
       const largest = parts.reduce((a, b) => (geoArea({ type: 'Polygon', coordinates: b }) > geoArea({ type: 'Polygon', coordinates: a }) ? b : a));
       const coordinates = parts.filter((part) => part === largest || geoArea({ type: 'Polygon', coordinates: part }) > HOME_MAP_MIN_AREA);
       return { id: ids[i], feature: { ...feature, geometry: { type: 'MultiPolygon', coordinates } } as Feature<MultiPolygon> };
-    })
-    .filter((_, i) => names[i] !== 'Antarctica');
+    });
+  const globe = homeGlobe(kept);
+  kept.splice(names.indexOf('Antarctica'), 1);
   const projection = geoNaturalEarth1()
     .rotate([-ROTATION, 0])
     .fitExtent([[-6, 0], [HOME_MAP_WIDTH + 6, HOME_MAP_HEIGHT]], { type: 'FeatureCollection', features: kept.map((k) => k.feature) })
@@ -690,7 +693,7 @@ function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPo
   const learnPath = geoPath(learnProjection).digits(1);
   const [markX, markY] = learnProjection(LEARN_MAP_MARK) ?? [0, 0];
 
-  return {
+  const map = {
     width: HOME_MAP_WIDTH,
     height: HOME_MAP_HEIGHT,
     countries: kept.map((k) => ({ id: k.id, d: path(k.feature) ?? '' })).filter((c) => c.d),
@@ -709,6 +712,26 @@ function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPo
       mark: [round(markX, 1), round(markY, 1)],
     },
   };
+  return { map, globe };
+}
+
+/** Which colour each country takes on the home page's globe: its part of the world, or 'x' for land that is not a quiz country. */
+const GLOBE_TINT: Record<string, string> = { Africa: 'af', Asia: 'as', Europe: 'eu', 'N. America': 'na', 'S. America': 'sa', Oceania: 'oc' };
+
+/**
+ * The home page's spinning globe: the same simplified countries in longitude and
+ * latitude (0.1° is plenty at its size), grouped by part of the world so the page
+ * fills each group in one go. Loaded only when the regions section comes near.
+ */
+function homeGlobe(kept: { id: string; feature: Feature<MultiPolygon> }[]) {
+  const continentOf = new Map(REGIONS.flatMap((r) => r.countries.map((id) => [id, r.continent] as const)));
+  const groups: Record<string, Position[][][]> = {};
+  for (const { id, feature } of kept) {
+    const tint = GLOBE_TINT[continentOf.get(id) ?? ''] ?? 'x';
+    const parts = feature.geometry.coordinates.map((part) => part.map((ring) => ring.map(([lon, lat]) => [round(lon, 1), round(lat, 1)])));
+    (groups[tint] ??= []).push(...parts);
+  }
+  return groups;
 }
 
 main();
