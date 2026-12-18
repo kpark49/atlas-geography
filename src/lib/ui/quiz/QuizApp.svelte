@@ -949,11 +949,12 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+  /* Below the site header's mark and links, lined up with them. */
   .ticker {
     position: absolute;
     z-index: 2;
-    top: 62px;
-    left: 18px;
+    top: 96px;
+    left: 20px;
     margin: 0;
     padding: 0;
     list-style: none;
