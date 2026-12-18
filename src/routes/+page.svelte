@@ -81,10 +81,6 @@
 <main class="wrap">
   <div class="intro">
     <h1>Learn the world map</h1>
-    <p class="lede">
-      Free, with no account. Learn every country with short lessons that adapt to what you miss, then test yourself on a
-      flat map or a globe.
-    </p>
   </div>
 
   <div class="cards">
@@ -276,13 +272,6 @@
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
-  .lede {
-    margin-top: 14px;
-    max-width: 58ch;
-    font: 400 clamp(17px, 1.6vw, 20px)/1.5 var(--serif);
-    color: var(--dim);
-  }
-
   /* Cards: Learn across the top as the place to start, the two quizzes side by side under it. */
   .cards {
     display: grid;
