@@ -31,6 +31,10 @@
   const PART_OF: Record<string, GlobePart> = { africa: 'af', 'north-america': 'na', 'south-america': 'sa', asia: 'as', europe: 'eu', oceania: 'oc' };
   /** The part of the world the pointer or keyboard is on in the list; the globe turns to face it. */
   let globeFocus = $state<GlobePart | null>(null);
+  /** The continent the pointer is over on the globe itself; its row lights up. */
+  let globePointed = $state<GlobePart | null>(null);
+  /** Clicking a continent on the globe opens its map quiz. */
+  const GLOBE_LINKS = Object.fromEntries(PARTS.map((q) => [PART_OF[q.slug], mapQuizPath(q)])) as Record<GlobePart, string>;
   /** The footer's lists: the five parts of the world. */
   const FOOTER_PARTS = ['africa', 'americas', 'asia', 'europe', 'oceania'].map(quizBySlug);
 
@@ -176,7 +180,7 @@
         </li>
         {#each PARTS as q (q.slug)}
           <li
-            class:on={globeFocus === PART_OF[q.slug]}
+            class:on={globeFocus === PART_OF[q.slug] || globePointed === PART_OF[q.slug]}
             onpointerenter={() => (globeFocus = PART_OF[q.slug])}
             onfocusin={() => (globeFocus = PART_OF[q.slug])}
           >
@@ -186,8 +190,11 @@
         {/each}
       </ul>
     </div>
-    <div class="continents" role="img" aria-label="A turning globe with each continent in its own colour">
-      <RegionGlobe focus={globeFocus} />
+    <div class="continents">
+      <div class="globe-wrap" role="img" aria-label="A turning globe with each continent in its own colour">
+        <RegionGlobe focus={globeFocus} links={GLOBE_LINKS} onpoint={(part) => (globePointed = part)} />
+      </div>
+      <p class="globe-hint" aria-hidden="true">Drag to spin. Pick a continent to play its map quiz.</p>
     </div>
   </section>
 
@@ -541,9 +548,18 @@
   .continents {
     width: 100%;
     max-width: 540px;
-    aspect-ratio: 1;
     justify-self: center;
     align-self: center;
+  }
+  .globe-wrap {
+    aspect-ratio: 1;
+  }
+  .globe-hint {
+    margin: 14px 0 0;
+    text-align: center;
+    font: 400 12px/1.4 var(--mono);
+    letter-spacing: 0.02em;
+    color: var(--dim);
   }
   .parts li {
     transition: padding-left 0.2s ease;

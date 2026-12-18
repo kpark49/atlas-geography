@@ -6,12 +6,25 @@
 <script lang="ts">
   // The home page's globe: each continent in its own colour, turning slowly. When a part
   // of the world is focused, it turns to face it and the rest of the land fades to grey.
-  // Decorative: hidden from screen readers, paused off screen, and still under reduced motion.
+  // It can be dragged round (with a little momentum), and clicking a continent opens its
+  // link. Hidden from screen readers, since the list beside it carries the same links;
+  // paused off screen, and still under reduced motion.
   import { onMount } from 'svelte';
   import globeUrl from '#data/generated/home-globe.json?url';
   import type { GeoPath, GeoPermissibleObjects, GeoProjection } from 'd3-geo';
 
-  let { focus = null }: { focus?: GlobePart | null } = $props();
+  let {
+    focus = null,
+    links = {},
+    onpoint,
+  }: {
+    /** The part of the world to turn to and highlight (from the list beside it). */
+    focus?: GlobePart | null;
+    /** Where clicking each continent goes. */
+    links?: Partial<Record<GlobePart, string>>;
+    /** Told which continent the pointer is over on the globe, or null. */
+    onpoint?: (part: GlobePart | null) => void;
+  } = $props();
 
   let canvas: HTMLCanvasElement;
 
@@ -35,6 +48,14 @@
   const FADE_RATE = 7;
   /** The longitude facing the viewer at the start: the Atlantic, with Africa and the Americas either side. */
   const START_LON = -20;
+  /** A press that moves less than this (px) is a click, not a drag. */
+  const CLICK_SLOP = 5;
+  /** How far the globe may tip north or south when dragged (degrees). */
+  const MAX_LAT = 70;
+  /** How quickly a flung globe slows down (per second, exponential). */
+  const FRICTION = 2.5;
+  /** The fastest a fling can turn the globe (degrees per second). */
+  const MAX_FLING = 240;
 
   type Rgb = [number, number, number];
   const hex = (h: string): Rgb => {
@@ -53,6 +74,9 @@
     target = focus;
     wake();
   });
+  /** The continent under the pointer, which the canvas shows with a pointer cursor. */
+  let pointed = $state<GlobePart | null>(null);
+  let dragging = $state(false);
 
   onMount(() => {
     const ctx = canvas.getContext('2d');
@@ -70,6 +94,12 @@
     let visible = false;
     let lon = START_LON;
     let lat = IDLE_LAT;
+    /** The pointer's press, while one is down: where it started and the globe's angle then. */
+    let press: { id: number; x: number; y: number; lon: number; lat: number; moved: boolean } | null = null;
+    /** Spin left from a fling, in degrees per second, and whether the pointer is resting on the globe. */
+    let fling = { lon: 0, lat: 0 };
+    let trail: { t: number; lon: number; lat: number }[] = [];
+    let over = false;
     /** How strongly each part shows its own colour, from 0 (grey) to 1. */
     const weight: Record<string, number> = { af: 1, na: 1, sa: 1, as: 1, eu: 1, oc: 1, x: 0 };
     let colours = palette();
@@ -140,13 +170,25 @@
       const still = reduced.matches;
       const ease = (rate: number) => (still ? 1 : 1 - Math.exp(-rate * dt));
       let moving = false;
-      if (target) {
+      if (press) {
+        // The pointer holds the globe.
+        moving = false;
+      } else if (Math.hypot(fling.lon, fling.lat) > 1 && !still) {
+        lon += fling.lon * dt;
+        lat = Math.max(-MAX_LAT, Math.min(MAX_LAT, lat + fling.lat * dt));
+        const slow = Math.exp(-FRICTION * dt);
+        fling.lon *= slow;
+        fling.lat *= slow;
+        moving = true;
+      } else if (target) {
         const [tLon, tLat] = CENTRES[target];
         const dLon = turn(lon, tLon);
         const dLat = tLat - lat;
         lon += dLon * ease(TURN_RATE);
         lat += dLat * ease(TURN_RATE);
         moving ||= Math.abs(dLon) > 0.05 || Math.abs(dLat) > 0.05;
+      } else if (over) {
+        // Resting on the globe holds it still, so a continent is easy to click.
       } else {
         if (!still) {
           lon += SPIN * dt;
@@ -158,7 +200,8 @@
       }
       lon = ((lon + 540) % 360) - 180;
       for (const part of Object.keys(TINTS)) {
-        const goal = !target || target === part ? 1 : 0;
+        const lit = target ?? pointed;
+        const goal = !lit || lit === part ? 1 : 0;
         weight[part] += (goal - weight[part]) * ease(FADE_RATE);
         moving ||= Math.abs(goal - weight[part]) > 0.004;
       }
@@ -178,6 +221,133 @@
     wake = () => {
       if (!frame && visible && geo) frame = requestAnimationFrame(tick);
     };
+
+    /** The continent at a point on the canvas, or null for sea, space or land that is not a quiz country. */
+    function partAt(x: number, y: number): GlobePart | null {
+      if (!geo) return null;
+      const box = canvas.getBoundingClientRect();
+      const dx = x - box.width / 2;
+      const dy = y - box.height / 2;
+      if (Math.hypot(dx, dy) > projection.scale()) return null;
+      const at = projection.invert?.([x, y]);
+      if (!at) return null;
+      for (const [part, shape] of groups) if (part !== 'x' && geo.geoContains(shape, at)) return part;
+      return null;
+    }
+
+    function local(e: PointerEvent): [number, number] {
+      const box = canvas.getBoundingClientRect();
+      return [e.clientX - box.left, e.clientY - box.top];
+    }
+
+    function setPointed(part: GlobePart | null): void {
+      if (part === pointed) return;
+      pointed = part;
+      onpoint?.(part);
+      wake();
+    }
+
+    function onDown(e: PointerEvent): void {
+      if (!geo || e.button !== 0) return;
+      const [x, y] = local(e);
+      press = { id: e.pointerId, x, y, lon, lat, moved: false };
+      fling = { lon: 0, lat: 0 };
+      trail = [{ t: e.timeStamp, lon, lat }];
+      // Hold on to the pointer from the start, so its release is seen even off the globe.
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Not a live pointer; the window listener below still ends the press.
+      }
+    }
+
+    function onMove(e: PointerEvent): void {
+      const [x, y] = local(e);
+      if (press && e.pointerId === press.id) {
+        // A mouse moving with no button down was released somewhere we did not hear: let go.
+        if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+          release();
+          return;
+        }
+        if (!press.moved && Math.hypot(x - press.x, y - press.y) < CLICK_SLOP) return;
+        if (!press.moved) {
+          press.moved = true;
+          dragging = true;
+          setPointed(null);
+        }
+        // Turn so the point under the pointer follows it: one radius of travel is about 57°.
+        const perPixel = 180 / Math.PI / projection.scale();
+        lon = press.lon - (x - press.x) * perPixel;
+        lat = Math.max(-MAX_LAT, Math.min(MAX_LAT, press.lat + (y - press.y) * perPixel));
+        trail.push({ t: e.timeStamp, lon, lat });
+        while (trail.length > 2 && e.timeStamp - trail[0].t > 100) trail.shift();
+        paint();
+        return;
+      }
+      if (e.pointerType === 'mouse') setPointed(partAt(x, y));
+    }
+
+    function onUp(e: PointerEvent): void {
+      if (!press || e.pointerId !== press.id) return;
+      const wasDrag = press.moved;
+      press = null;
+      dragging = false;
+      if (wasDrag) {
+        // Keep the drag's speed over its last tenth of a second, so the globe can be flung.
+        const first = trail[0];
+        const lastPoint = trail[trail.length - 1];
+        const seconds = (lastPoint.t - first.t) / 1000;
+        if (seconds > 0.01 && e.timeStamp - lastPoint.t < 80) {
+          const cap = (v: number) => Math.max(-MAX_FLING, Math.min(MAX_FLING, v));
+          // A fling mostly turns the globe; tipping it north or south is damped so it stays upright.
+          fling = { lon: cap(turn(first.lon, lastPoint.lon) / seconds), lat: cap((lastPoint.lat - first.lat) / seconds) * 0.4 };
+        }
+        wake();
+        return;
+      }
+      const [x, y] = local(e);
+      const part = partAt(x, y);
+      const href = part && links[part];
+      if (href) window.location.assign(href);
+    }
+
+    /** Ends a press without treating it as a click. */
+    function release(): void {
+      if (!press) return;
+      press = null;
+      dragging = false;
+      wake();
+    }
+
+    function onCancel(): void {
+      release();
+    }
+
+    /** A release anywhere else on the page (or a lost capture) also ends the press. */
+    function onWindowUp(e: PointerEvent): void {
+      if (press && e.pointerId === press.id && e.target !== canvas) release();
+    }
+
+    function onEnter(): void {
+      over = true;
+    }
+
+    function onLeave(): void {
+      over = false;
+      setPointed(null);
+      wake();
+    }
+
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onCancel);
+    canvas.addEventListener('pointerenter', onEnter);
+    canvas.addEventListener('pointerleave', onLeave);
+    canvas.addEventListener('lostpointercapture', onCancel);
+    window.addEventListener('pointerup', onWindowUp);
+    window.addEventListener('pointercancel', onWindowUp);
+    window.addEventListener('blur', release);
 
     async function load(): Promise<void> {
       const [module, data] = await Promise.all([
@@ -236,17 +406,38 @@
       seen.disconnect();
       theme.disconnect();
       reduced.removeEventListener('change', motion);
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onCancel);
+      canvas.removeEventListener('pointerenter', onEnter);
+      canvas.removeEventListener('pointerleave', onLeave);
+      canvas.removeEventListener('lostpointercapture', onCancel);
+      window.removeEventListener('pointerup', onWindowUp);
+      window.removeEventListener('pointercancel', onWindowUp);
+      window.removeEventListener('blur', release);
       wake = () => {};
     };
   });
 </script>
 
-<canvas bind:this={canvas} aria-hidden="true"></canvas>
+<canvas bind:this={canvas} class:pointed class:dragging aria-hidden="true"></canvas>
 
 <style>
   canvas {
     display: block;
     width: 100%;
     height: 100%;
+    cursor: grab;
+    /* Sideways swipes turn the globe; up and down still scroll the page. */
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas.pointed {
+    cursor: pointer;
+  }
+  canvas.dragging {
+    cursor: grabbing;
   }
 </style>
