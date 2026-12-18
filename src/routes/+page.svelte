@@ -194,7 +194,6 @@
       <div class="globe-wrap" role="img" aria-label="A turning globe with each continent in its own colour">
         <RegionGlobe focus={globeFocus} links={GLOBE_LINKS} onpoint={(part) => (globePointed = part)} />
       </div>
-      <p class="globe-hint" aria-hidden="true">Drag to spin. Pick a continent to play its map quiz.</p>
     </div>
   </section>
 
@@ -553,13 +552,6 @@
   }
   .globe-wrap {
     aspect-ratio: 1;
-  }
-  .globe-hint {
-    margin: 14px 0 0;
-    text-align: center;
-    font: 400 12px/1.4 var(--mono);
-    letter-spacing: 0.02em;
-    color: var(--dim);
   }
   .parts li {
     transition: padding-left 0.2s ease;
