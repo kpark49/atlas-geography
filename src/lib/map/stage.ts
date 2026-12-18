@@ -306,9 +306,10 @@ export class MapStage {
     this.invalidate();
   }
 
-  /** Countries drawn as quiet grey background on the flat map. */
+  /** Countries drawn as quiet grey background. */
   setQuiet(quiet: ReadonlySet<number>): void {
     this.quiet = quiet;
+    this.globe?.setQuiet(quiet);
     this.invalidate();
   }
 
@@ -318,7 +319,7 @@ export class MapStage {
     this.invalidate();
   }
 
-  /** Limit which countries get a dot on the flat map; null shows them all. */
+  /** Limit which countries get a dot; null shows them all. */
   setDotsShown(shown: ((index: number) => boolean) | null): void {
     this.dotShown = shown;
     this.invalidate();
@@ -359,6 +360,7 @@ export class MapStage {
         globe.resize(this.width, this.height, this.dpr);
         globe.fitDistance();
         globe.setMarks(this.marks);
+        globe.setQuiet(this.quiet);
         return globe;
       });
       try {
@@ -512,6 +514,7 @@ export class MapStage {
     const points: SnapPoint[] = [];
     if (this.mode === 'globe') {
       for (const index of this.globeDotIndexes) {
+        if (this.dotShown && !this.dotShown(index)) continue;
         const country = this.map.countries[index];
         const [lon, lat] = country.dot ? [country.dot[2], country.dot[3]] : country.lonLat;
         const p = this.globe?.project(lon, lat);

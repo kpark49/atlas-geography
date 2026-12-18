@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import homeMap from '#data/generated/home-map.json';
-  import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
+  import SiteHeader from '#lib/ui/SiteHeader.svelte';
   import PageHead from '#lib/ui/PageHead.svelte';
   import AsciiGlobe from '#lib/ui/AsciiGlobe.svelte';
   import RegionGlobe, { type GlobePart } from '#lib/ui/RegionGlobe.svelte';
@@ -76,12 +76,7 @@
   schema={{ '@type': 'WebSite', name: 'Atlas', description: 'Learn the map. Master the map. A free world map quiz and guided learning mode.' }}
 />
 
-<header>
-  <div class="wrap">
-    <a class="logo" href="/">Atlas</a>
-    <ThemeToggle />
-  </div>
-</header>
+<SiteHeader />
 
 <main class="wrap">
   <div class="intro">
@@ -254,21 +249,6 @@
     max-width: 1200px;
     margin: 0 auto;
     padding: 0 20px;
-  }
-  header .wrap {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    padding-top: 16px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--divider);
-  }
-  .logo {
-    font: 500 28px/1 var(--serif);
-    letter-spacing: -0.01em;
-    color: inherit;
-    text-decoration: none;
   }
   main.wrap {
     padding-top: 48px;

@@ -10,7 +10,7 @@
    * and moves on to the next. Every few questions, one comes from a region of
    * the continent already finished, so it isn't forgotten.
    */
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { COUNTRIES, COUNTRY_BY_ID } from '#lib/countries.ts';
   import { NameMatcher } from '#lib/games/names.ts';
   import { shuffle } from '#lib/games/quiz.ts';
@@ -49,19 +49,18 @@
   import type { RippleAnchor } from '#lib/map/effects.ts';
   import type { MapLabel, MapOverlay, Rect } from '#lib/map/flatMap.ts';
   import { loadMapData, loadMapDetail, type MapData } from '#lib/map/mapData.ts';
-  import { PALETTES, type Mark, type ThemeName } from '#lib/map/palette.ts';
+  import { PALETTES, type Mark } from '#lib/map/palette.ts';
   import { MapStage } from '#lib/map/stage.ts';
-  import { appSettingsSchema, type ThemeChoice } from '#lib/state/settings.ts';
   import { store } from '#lib/state/storage.ts';
-  import { applyTheme, watchDeviceTheme } from '#lib/state/theme.ts';
+  import { startTheme, themeState, toggleTheme } from '#lib/state/themeState.svelte.ts';
+  import SiteHeader from '../SiteHeader.svelte';
 
   /* ---------- page state ---------- */
 
   let status = $state<'loading' | 'ready' | 'error'>('loading');
   let errorMessage = $state('');
   let progress = $state<LearnProgress>(emptyProgress());
-  let theme = $state<ThemeName>('light');
-  let themeChoice: ThemeChoice = 'auto';
+  const theme = $derived(themeState.name);
 
   /** The text at the top: a small kicker, a title, and a line or two (may contain <b>). */
   let head = $state({ kicker: 'Loading atlas…', title: '', text: '' });
@@ -779,13 +778,13 @@
     showHub();
   }
 
-  function setTheme(choice: ThemeChoice): void {
-    themeChoice = choice;
-    theme = applyTheme(choice);
-    void store.save(appSettingsSchema, { theme: choice });
-    stage?.setPalette(PALETTES[theme]);
-    drawOverlays();
-  }
+  // Repaint the map when the theme changes, from here or from any other toggle.
+  $effect(() => {
+    const colors = palette;
+    if (status !== 'ready' || !stage) return;
+    stage.setPalette(colors);
+    untrack(drawOverlays);
+  });
 
   /* ---------- start-up ---------- */
 
@@ -797,14 +796,11 @@
 
   onMount(() => {
     let cancelled = false;
-    theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    startTheme();
     cardOpen = !narrow();
 
     (async () => {
-      const [saved, app] = await Promise.all([store.load(learnProgressSchema), store.load(appSettingsSchema)]);
-      progress = saved;
-      themeChoice = app.theme;
-      theme = applyTheme(app.theme);
+      progress = await store.load(learnProgressSchema);
       try {
         const [mapData, learn] = await Promise.all([loadMapData(), loadLearnMap()]);
         if (cancelled) return;
@@ -846,13 +842,9 @@
       }, 150);
     };
     window.addEventListener('resize', onResize);
-    const stopWatchingTheme = watchDeviceTheme(() => {
-      if (themeChoice === 'auto') setTheme('auto');
-    });
     return () => {
       cancelled = true;
       window.removeEventListener('resize', onResize);
-      stopWatchingTheme();
       stopTimer();
       stage?.destroy();
     };
@@ -898,7 +890,7 @@
     {/if}
   </header>
 
-  <a class="wordmark" href="/">Atlas</a>
+  <SiteHeader variant="float" current="learn" />
   {#if mode === 'lesson'}
     <button class="btn back" onclick={leave}>← Map</button>
   {/if}
@@ -1000,7 +992,7 @@
         </div>
       {/if}
       <div class="foot split">
-        <button class="btn" onclick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
+        <button class="btn" onclick={toggleTheme}>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
         <button class="btn" onclick={startOver}>{resetArmed ? 'Sure?' : 'Start over'}</button>
       </div>
     {/if}
@@ -1101,21 +1093,12 @@
     color: var(--dim);
   }
 
-  .wordmark {
-    position: absolute;
-    z-index: 2;
-    top: 8px;
-    left: 18px;
-    font: 500 34px/1.2 var(--serif);
-    letter-spacing: -0.01em;
-    color: inherit;
-    text-decoration: none;
-  }
+  /* Below the site header's mark and links. */
   .back {
     position: absolute;
     z-index: 2;
-    top: 58px;
-    left: 18px;
+    top: 92px;
+    left: 20px;
   }
 
   /* Buttons along the bottom, the main one filled. */
@@ -1336,7 +1319,7 @@
       width: 188px;
     }
     .back {
-      top: 56px;
+      top: 58px;
     }
     .legend {
       gap: 8px;

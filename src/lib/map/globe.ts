@@ -101,6 +101,7 @@ export class GlobeView {
   private distance = 5.2;
   private palette: MapPalette;
   private marks: ReadonlyMap<number, Mark> = new Map();
+  private quiet: ReadonlySet<number> = new Set();
   private hover: number | null = null;
   private dpr = 1;
   private readonly lines: Record<Exclude<LineKind, 'hover'>, LineSegments2>;
@@ -199,6 +200,8 @@ export class GlobeView {
     c.drawImage(this.baseCanvas, 0, 0);
     const scale = this.textureWidth / this.data.width;
     c.setTransform(scale, 0, 0, scale, 0, 0);
+    c.fillStyle = this.palette.mutedFill;
+    for (const index of this.quiet) c.fill(this.fills[index], 'evenodd');
     for (const [index, mark] of this.marks) {
       c.fillStyle = markFill(this.palette, mark);
       c.fill(this.fills[index], 'evenodd');
@@ -214,6 +217,12 @@ export class GlobeView {
 
   setMarks(marks: ReadonlyMap<number, Mark>): void {
     this.marks = new Map(marks);
+    this.paintMarks();
+  }
+
+  /** Countries painted as quiet grey background. */
+  setQuiet(quiet: ReadonlySet<number>): void {
+    this.quiet = quiet;
     this.paintMarks();
   }
 

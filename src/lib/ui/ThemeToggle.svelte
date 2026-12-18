@@ -1,32 +1,14 @@
 <script lang="ts">
-  // Switches between the light and dark themes, saved with the rest of the app's settings.
-  // While the saved choice is Auto, the page follows the device until this is clicked.
+  // Switches between the light and dark themes. The quiz settings and every
+  // other toggle share the same state, so they never disagree.
   import { onMount } from 'svelte';
-  import { store } from '#lib/state/storage.ts';
-  import { appSettingsSchema, type ThemeChoice } from '#lib/state/settings.ts';
-  import { applyTheme, watchDeviceTheme } from '#lib/state/theme.ts';
+  import { startTheme, toggleTheme } from '#lib/state/themeState.svelte.ts';
 
-  let choice: ThemeChoice = 'auto';
-
-  onMount(() => {
-    void store.load(appSettingsSchema).then((saved) => {
-      choice = saved.theme;
-      applyTheme(choice);
-    });
-    return watchDeviceTheme(() => {
-      if (choice === 'auto') applyTheme(choice);
-    });
-  });
-
-  function toggle(): void {
-    choice = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
-    applyTheme(choice);
-    void store.save(appSettingsSchema, { theme: choice });
-  }
+  onMount(startTheme);
 </script>
 
 <!-- Both labels are in the page; CSS shows the right one, so the prerendered label never flickers. -->
-<button class="btn" type="button" onclick={toggle}>
+<button class="btn" type="button" onclick={toggleTheme}>
   <span class="to-dark">Dark mode</span><span class="to-light">Light mode</span>
 </button>
 

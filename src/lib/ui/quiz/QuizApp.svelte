@@ -22,19 +22,18 @@
   import type { Rect } from '#lib/map/flatMap.ts';
   import { loadIslandPanels, type IslandPanel } from '#lib/map/islandPanels.ts';
   import { loadMapData, loadMapDetail, type MapData } from '#lib/map/mapData.ts';
-  import { PALETTES, type Mark, type ThemeName } from '#lib/map/palette.ts';
+  import { PALETTES, type Mark } from '#lib/map/palette.ts';
   import { MapStage, type ViewMode } from '#lib/map/stage.ts';
   import {
-    appSettingsSchema,
     bestTimeKey,
     quizSettingsSchema,
     quizStatsSchema,
     type QuizSettings,
     type QuizStats,
-    type ThemeChoice,
   } from '#lib/state/settings.ts';
   import { store } from '#lib/state/storage.ts';
-  import { applyTheme, watchDeviceTheme } from '#lib/state/theme.ts';
+  import { setThemeChoice, startTheme, themeState } from '#lib/state/themeState.svelte.ts';
+  import SiteHeader from '../SiteHeader.svelte';
   import IslandPanels from './IslandPanels.svelte';
   import OptionsCard from './OptionsCard.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
@@ -76,8 +75,7 @@
    */
   let savedScope: Pick<QuizSettings, 'regions' | 'level'> | null = null;
   let stats = $state<QuizStats>(quizStatsSchema.defaults());
-  let themeChoice = $state<ThemeChoice>('auto');
-  let theme = $state<ThemeName>('light');
+  const theme = $derived(themeState.name);
   let round = $state.raw<RoundState | null>(null);
   let status = $state<'loading' | 'ready' | 'error'>('loading');
   let errorMessage = $state('');
@@ -383,8 +381,8 @@
     // A click that began before this question appeared, or lands right after it, was meant for the last one.
     if (lastPressAt < questionShownAt || pressedAt - questionShownAt < CLICK_GUARD) return;
     const clicked = index === null ? null : quizCountries[index];
-    if (!clicked || !clicked.playable) {
-      // Open ocean or a territory doesn't use a try.
+    if (!clicked || !clicked.playable || outside.has(clicked.index)) {
+      // Open ocean, a territory or a country outside the chosen regions doesn't use a try.
       stage.addRipple({ anchor, start: pressedAt, life: MISS_RIPPLE_LIFE, color: palette.muted });
       return;
     }
@@ -448,7 +446,7 @@
       Object.entries(defaults).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(settings[key as keyof QuizSettings])),
     ) as Partial<QuizSettings>;
     if (Object.keys(patch).length) changeSettings(patch);
-    if (themeChoice !== 'auto') setTheme('auto');
+    if (themeState.choice !== 'auto') setThemeChoice('auto');
   }
 
   /** On a region's page, start with that region filling the view. */
@@ -507,13 +505,6 @@
     }
   }
 
-  function setTheme(choice: ThemeChoice): void {
-    themeChoice = choice;
-    theme = applyTheme(choice);
-    void store.save(appSettingsSchema, { theme: choice });
-    stage?.setPalette(PALETTES[theme]);
-  }
-
   function openSettings(): void {
     pausedAt = performance.now();
     settingsDialog.open();
@@ -537,22 +528,16 @@
 
   onMount(() => {
     let cancelled = false;
-    theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    startTheme();
 
     (async () => {
-      const [savedSettings, savedStats, app] = await Promise.all([
-        store.load(quizSettingsSchema),
-        store.load(quizStatsSchema),
-        store.load(appSettingsSchema),
-      ]);
+      const [savedSettings, savedStats] = await Promise.all([store.load(quizSettingsSchema), store.load(quizStatsSchema)]);
       settings = savedSettings;
       if (regions) {
         savedScope = { regions: savedSettings.regions, level: savedSettings.level };
         settings = { ...savedSettings, regions: [...regions], level: 'All' };
       }
       stats = savedStats;
-      themeChoice = app.theme;
-      theme = applyTheme(app.theme);
       const wide = window.innerWidth > 900;
       panelsOpen = savedSettings.panelsOpen.length === 2 ? savedSettings.panelsOpen : [wide, wide];
       await tick();
@@ -604,14 +589,10 @@
     window.addEventListener('resize', onResize);
     const onPress = () => (lastPressAt = performance.now());
     window.addEventListener('pointerdown', onPress, { capture: true });
-    const stopWatchingTheme = watchDeviceTheme(() => {
-      if (themeChoice === 'auto') setTheme('auto');
-    });
     return () => {
       cancelled = true;
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointerdown', onPress, { capture: true });
-      stopWatchingTheme();
       clearTimers();
       if (clock) clearInterval(clock);
       stage?.destroy();
@@ -640,6 +621,30 @@
   $effect(() => {
     const dotted = panels.flatMap((panel) => panel.dots.map((dot) => dot.index));
     if (status === 'ready') stage?.setIslandDots(dotted);
+  });
+
+  /**
+   * Land outside the chosen regions (territories included): quiet grey that
+   * can't be picked, so the round's part of the world stands out. A round of
+   * the whole world has none.
+   */
+  const outside = $derived.by((): ReadonlySet<number> => {
+    const out = COUNTRIES.filter((c) => !inRegions(c, settings.regions));
+    return out.some((c) => c.playable) ? new Set(out.map((c) => c.index)) : new Set();
+  });
+  $effect(() => {
+    const quiet = outside;
+    if (status !== 'ready' || !stage) return;
+    stage.setQuiet(quiet);
+    const kept = quiet.size ? (index: number) => !quiet.has(index) : null;
+    stage.setHoverable(kept);
+    stage.setDotsShown(kept);
+  });
+
+  // Repaint the map when the theme changes, from here or from any other toggle.
+  $effect(() => {
+    const colors = palette;
+    if (status === 'ready') stage?.setPalette(colors);
   });
 
   $effect(() => {
@@ -736,7 +741,7 @@
     {/if}
   </header>
 
-  <a class="wordmark" href="/">Atlas</a>
+  <SiteHeader variant="float" current="map" />
   <ul class="ticker" aria-label="Recent answers">
     {#each ticker as entry, i (round!.log.length - i)}
       <li style:opacity={(1 - i * 0.17).toFixed(2)} style:color={entry.correct ? palette.correct : palette.wrong}>
@@ -775,7 +780,7 @@
     globeOnly={phone.current && !globeFailed}
     panelsShown={panelsOpen.some(Boolean)}
     onChange={changeSettings}
-    onTheme={setTheme}
+    onTheme={setThemeChoice}
     onClose={settingsClosed}
     onReset={resetSettings}
   />
@@ -943,16 +948,6 @@
     color: var(--sky);
     text-decoration: underline;
     text-underline-offset: 3px;
-  }
-  .wordmark {
-    position: absolute;
-    z-index: 2;
-    top: 8px;
-    left: 18px;
-    font: 500 34px/1.2 var(--serif);
-    letter-spacing: -0.01em;
-    color: inherit;
-    text-decoration: none;
   }
   .ticker {
     position: absolute;

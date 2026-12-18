@@ -26,17 +26,15 @@
     type RoundState,
   } from '#lib/games/quiz.ts';
   import {
-    appSettingsSchema,
     flagBestTimeKey,
     flagQuizSettingsSchema,
     flagQuizStatsSchema,
     type FlagQuizSettings,
     type QuizStats,
-    type ThemeChoice,
   } from '#lib/state/settings.ts';
   import { store } from '#lib/state/storage.ts';
-  import { applyTheme, watchDeviceTheme } from '#lib/state/theme.ts';
-  import type { ThemeName } from '#lib/map/palette.ts';
+  import { setThemeChoice, startTheme, themeState } from '#lib/state/themeState.svelte.ts';
+  import SiteHeader from '../SiteHeader.svelte';
   import OptionsCard from '../quiz/OptionsCard.svelte';
   import SettingsDialog from '../quiz/SettingsDialog.svelte';
   import ResultsPanel, { type RoundResults } from '../quiz/ResultsPanel.svelte';
@@ -72,8 +70,7 @@
    */
   let savedScope: Pick<FlagQuizSettings, 'regions' | 'level'> | null = null;
   let stats = $state<QuizStats>(flagQuizStatsSchema.defaults());
-  let themeChoice = $state<ThemeChoice>('auto');
-  let theme = $state<ThemeName>('light');
+  const theme = $derived(themeState.name);
   let ready = $state(false);
   let round = $state.raw<RoundState | null>(null);
   /** The flag on screen: the current question's, which stays up while its answer shows. */
@@ -304,13 +301,7 @@
       Object.entries(defaults).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(settings[key as keyof FlagQuizSettings])),
     ) as Partial<FlagQuizSettings>;
     if (Object.keys(patch).length) changeSettings(patch);
-    if (themeChoice !== 'auto') setTheme('auto');
-  }
-
-  function setTheme(choice: ThemeChoice): void {
-    themeChoice = choice;
-    theme = applyTheme(choice);
-    void store.save(appSettingsSchema, { theme: choice });
+    if (themeState.choice !== 'auto') setThemeChoice('auto');
   }
 
   function openSettings(): void {
@@ -330,29 +321,19 @@
   /* ---------- start-up ---------- */
 
   onMount(() => {
-    theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    startTheme();
     void (async () => {
-      const [savedSettings, savedStats, app] = await Promise.all([
-        store.load(flagQuizSettingsSchema),
-        store.load(flagQuizStatsSchema),
-        store.load(appSettingsSchema),
-      ]);
+      const [savedSettings, savedStats] = await Promise.all([store.load(flagQuizSettingsSchema), store.load(flagQuizStatsSchema)]);
       settings = savedSettings;
       if (regions) {
         savedScope = { regions: savedSettings.regions, level: savedSettings.level };
         settings = { ...savedSettings, regions: [...regions], level: 'All' };
       }
       stats = savedStats;
-      themeChoice = app.theme;
-      theme = applyTheme(app.theme);
       ready = true;
       restart();
     })();
-    const stopWatchingTheme = watchDeviceTheme(() => {
-      if (themeChoice === 'auto') setTheme('auto');
-    });
     return () => {
-      stopWatchingTheme();
       clearTimers();
       if (clock) clearInterval(clock);
       stopName();
@@ -382,7 +363,7 @@
 />
 
 <div class="flags">
-  <a class="wordmark" href="/">Atlas</a>
+  <SiteHeader variant="float" current="flag" />
   <ul class="ticker" aria-label="Recent answers">
     {#each ticker as entry, i (round!.log.length - i)}
       <li class:right={entry.correct} class:wrong={!entry.correct} style:opacity={(1 - i * 0.17).toFixed(2)}>{entry.text}</li>
@@ -469,7 +450,7 @@
     {theme}
     panelsShown={false}
     onChange={(patch) => changeSettings(patch as Partial<FlagQuizSettings>)}
-    onTheme={setTheme}
+    onTheme={setThemeChoice}
     onClose={settingsClosed}
     onReset={resetSettings}
   />
@@ -481,16 +462,6 @@
     inset: 0;
     overflow: auto;
     background: var(--bg);
-  }
-  .wordmark {
-    position: absolute;
-    z-index: 2;
-    top: 8px;
-    left: 18px;
-    font: 500 34px/1.2 var(--serif);
-    letter-spacing: -0.01em;
-    color: inherit;
-    text-decoration: none;
   }
   .ticker {
     position: absolute;

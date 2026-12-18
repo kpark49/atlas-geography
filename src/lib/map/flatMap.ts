@@ -24,7 +24,7 @@ export interface FlatMapDrawState {
   labels?: readonly MapLabel[];
   /** Countries faded nearly into the ocean, fill and outline (Learn's other continents). */
   faded?: ReadonlySet<number>;
-  /** Countries drawn as quiet background: flat grey with soft outlines (land outside a Learn lesson). */
+  /** Countries drawn as quiet background: flat grey with soft outlines (land outside a Learn lesson or the quiz's regions). */
   quiet?: ReadonlySet<number>;
 }
 
@@ -104,6 +104,8 @@ export class FlatMapView {
   private moved = false;
   private reducedMotion = false;
   private flight: Flight | null = null;
+  /** Every country not drawn quiet, as one shape, kept until the quiet set or detail level changes. */
+  private kept: { level: MapLevel; quiet: ReadonlySet<number>; path: Path2D } | null = null;
   /**
    * Draw the map as a framed oval with a grid (the quiz), or with no frame or
    * grid and the ocean running to the screen's edges (Learn).
@@ -329,6 +331,17 @@ export class FlatMapView {
 
   /* ---------- drawing ---------- */
 
+  private keptLand(level: MapLevel, quiet: ReadonlySet<number>): Path2D {
+    if (this.kept?.level !== level || this.kept.quiet !== quiet) {
+      const path = new Path2D();
+      level.fills.forEach((fill, i) => {
+        if (!quiet.has(i)) path.addPath(fill);
+      });
+      this.kept = { level, quiet, path };
+    }
+    return this.kept.path;
+  }
+
   private level(): MapLevel {
     const [coarse, medium, full] = this.map.levels;
     if (this.zoom >= FULL_DETAIL_ZOOM && full) return full;
@@ -385,6 +398,16 @@ export class FlatMapView {
       c.lineWidth = 0.9 / k;
       for (const index of quiet) c.fill(level.fills[index], 'evenodd');
       for (const index of quiet) c.stroke(level.outlines[index] ?? level.fills[index]);
+      // The soft outlines also run along the kept countries' edges: redraw the real lines inside the kept land.
+      c.save();
+      c.clip(this.keptLand(level, quiet));
+      c.strokeStyle = palette.border;
+      c.lineWidth = this.lines.border / k;
+      c.stroke(level.borders);
+      c.strokeStyle = palette.coast;
+      c.lineWidth = this.lines.coast / k;
+      c.stroke(level.coast);
+      c.restore();
     }
 
     if (faded?.size) {
