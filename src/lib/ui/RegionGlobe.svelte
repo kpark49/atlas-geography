@@ -83,7 +83,8 @@
         ocean: css.getPropertyValue('--ocean').trim(),
         line: css.getPropertyValue('--divider').trim(),
         rim: css.getPropertyValue('--border').trim(),
-        border: dark ? css.getPropertyValue('--ocean').trim() : css.getPropertyValue('--surface').trim(),
+        // Hairline borders like a printed atlas: ink on paper, a light line in the dark theme (black would vanish there).
+        border: css.getPropertyValue(dark ? '--coast' : '--ink').trim(),
         off: hex(css.getPropertyValue('--off')),
         tints: Object.fromEntries(Object.entries(TINTS).map(([k, h]) => [k, tint(h)])) as Record<GlobePart, Rgb>,
       };
@@ -117,7 +118,7 @@
       ctx!.stroke();
 
       ctx!.lineJoin = 'round';
-      ctx!.lineWidth = 0.6;
+      ctx!.lineWidth = 0.5;
       ctx!.strokeStyle = colours.border;
       for (const [part, shape] of groups) {
         ctx!.beginPath();
