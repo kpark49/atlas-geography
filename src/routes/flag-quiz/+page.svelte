@@ -1,6 +1,10 @@
 <script lang="ts">
   import FlagQuizApp from '#lib/ui/flags/FlagQuizApp.svelte';
   import PageHead from '#lib/ui/PageHead.svelte';
+  import { CONTINENTS } from '#lib/games/regions.ts';
+
+  // Always the whole world, as a region's page is always that region.
+  const WORLD = [...CONTINENTS];
 </script>
 
 <PageHead
@@ -18,4 +22,4 @@
 />
 
 <h1 class="visually-hidden">Flag Quiz</h1>
-<FlagQuizApp />
+<FlagQuizApp regions={WORLD} />

@@ -86,6 +86,11 @@ function inRegion(country: Place, chip: RegionChip): boolean {
   return continents.includes(continent) && !subregionsOf(continent).some((s) => inRegion(country, s));
 }
 
+/** Whether the regions are every continent: the whole world. */
+export function isWholeWorld(chips: readonly RegionChip[]): boolean {
+  return CONTINENTS.every((c) => chips.includes(c));
+}
+
 /** Whether a country is covered by any of the selected regions. */
 export function inRegions(country: Place, chips: readonly RegionChip[]): boolean {
   return chips.some((chip) => inRegion(country, chip));

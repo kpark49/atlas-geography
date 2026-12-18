@@ -38,7 +38,7 @@
   import OptionsCard from './OptionsCard.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
   import ResultsPanel, { type RoundResults } from './ResultsPanel.svelte';
-  import { CONTINENTS, inRegions, type RegionChip } from '#lib/games/regions.ts';
+  import { inRegions, isWholeWorld, type RegionChip } from '#lib/games/regions.ts';
   import { LEVEL_SIZE } from '#lib/games/fame.ts';
 
   /** Pause after an answer before the next question (ms): short, so fast players keep their rhythm. */
@@ -63,7 +63,11 @@
   const LIVE_SETTINGS: readonly (keyof QuizSettings)[] = ['view', 'panelsOpen', 'sound', 'answered'];
 
   interface Props {
-    /** A region's own quiz page: rounds ask only these regions, and the map starts framed on them. */
+    /**
+     * The page's own regions (a region's page, or every continent on the world
+     * page): each visit starts on them, the map framed on them, and a choice of
+     * regions or level made in Settings lasts only for the visit.
+     */
     regions?: RegionChip[];
   }
   let { regions }: Props = $props();
@@ -318,7 +322,7 @@
   function countryListLabel(): string {
     if (settings.level !== 'All') return `Top ${LEVEL_SIZE[settings.level]} countries`;
     const { regions } = settings;
-    if (regions.length === CONTINENTS.length && CONTINENTS.every((c) => regions.includes(c))) return 'All 197 countries';
+    if (isWholeWorld(regions)) return 'All 197 countries';
     if (regions.length <= 3) return regions.join(', ').replace(/, ([^,]*)$/, ' and $1');
     return `${regions.length} regions`;
   }
@@ -451,7 +455,7 @@
 
   /** On a region's page, start with that region filling the view. */
   function frameRegion(): void {
-    if (!regions || !stage || !mapData) return;
+    if (!regions || isWholeWorld(regions) || !stage || !mapData) return;
     const map = mapData;
     // Country label points, not outlines: an outline can take in far-off islands (France's reaches the Caribbean).
     // Countries spanning much of the map (Russia, the US with its Aleutians, Kiribati) are left to the others.

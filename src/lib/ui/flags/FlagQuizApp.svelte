@@ -11,7 +11,7 @@
   import { speakName, stopName } from '#lib/audio/names.ts';
   import { NameMatcher } from '#lib/games/names.ts';
   import { LEVEL_SIZE } from '#lib/games/fame.ts';
-  import { CONTINENTS, type RegionChip } from '#lib/games/regions.ts';
+  import { isWholeWorld, type RegionChip } from '#lib/games/regions.ts';
   import {
     answer,
     buildPool,
@@ -58,7 +58,11 @@
   const matcher = new NameMatcher(COUNTRIES.filter((c) => c.playable));
 
   interface Props {
-    /** A region's own flag quiz page: rounds ask only these regions. */
+    /**
+     * The page's own regions (a region's page, or every continent on the world
+     * page): each visit starts on them, and a choice of regions or level made
+     * in Settings lasts only for the visit.
+     */
     regions?: RegionChip[];
   }
   let { regions }: Props = $props();
@@ -268,7 +272,7 @@
   function countryListLabel(): string {
     if (settings.level !== 'All') return `Top ${LEVEL_SIZE[settings.level]} countries`;
     const { regions } = settings;
-    if (regions.length === CONTINENTS.length && CONTINENTS.every((c) => regions.includes(c))) return 'All 197 countries';
+    if (isWholeWorld(regions)) return 'All 197 countries';
     if (regions.length <= 3) return regions.join(', ').replace(/, ([^,]*)$/, ' and $1');
     return `${regions.length} regions`;
   }
