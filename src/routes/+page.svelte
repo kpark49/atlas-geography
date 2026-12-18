@@ -97,8 +97,7 @@
         <h2 id="learn-title">Learn</h2>
         <p id="learn-desc">
           {#if !learning}New to the map? Start here.{/if}
-          A quick check finds what you already know, then short lessons teach the rest one region at a time, and bring
-          back the countries you miss until they stick.
+          Learn every country with short lessons that adapt to what you miss.
         </p>
         {#if learning}
           <p class="progress" id="learn-progress">
