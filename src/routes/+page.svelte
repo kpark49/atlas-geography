@@ -14,12 +14,12 @@
   import japan from '#data/flags/JPN.svg?url';
   import brazil from '#data/flags/BRA.svg?url';
   import canada from '#data/flags/CAN.svg?url';
-  import kenya from '#data/flags/KEN.svg?url';
+  import southAfrica from '#data/flags/ZAF.svg?url';
   import sweden from '#data/flags/SWE.svg?url';
   import india from '#data/flags/IND.svg?url';
 
-  /** The Flag quiz card's picture: six well-known flags, one marked as the one being asked. */
-  const CARD_FLAGS = [japan, brazil, canada, kenya, sweden, india];
+  /** The Flag quiz card's picture: six well-known flags. */
+  const CARD_FLAGS = [japan, brazil, canada, southAfrica, sweden, india];
   const QUIZ_MARKS = new Map(homeMap.quizMarks.map((m) => [m.id, m.mark]));
   const WORLD_SIZE = COURSE_COUNTRIES.length;
 
@@ -137,11 +137,8 @@
 
     <a class="card" href="/flag-quiz" aria-labelledby="flag-title flag-go" aria-describedby="flag-desc flag-progress">
       <span class="thumb flag-grid" aria-hidden="true">
-        {#each CARD_FLAGS as src, i (src)}
-          <span class="cell" class:asked={i === 3}>
-            <img {src} alt="" loading="lazy" />
-            {#if i === 3}<b class="ask-mark">?</b>{/if}
-          </span>
+        {#each CARD_FLAGS as src (src)}
+          <span class="cell"><img {src} alt="" loading="lazy" /></span>
         {/each}
       </span>
       <div class="body">
@@ -451,18 +448,6 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-  }
-  .cell.asked {
-    outline: 2px solid var(--sky);
-  }
-  .ask-mark {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    font: 500 28px var(--sans);
-    color: var(--ink);
-    background: color-mix(in srgb, var(--surface) 70%, transparent);
   }
 
   /* Regions: the five parts of the world beside a continent map, then every smaller region with its flags. */
