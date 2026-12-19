@@ -9,14 +9,18 @@
  */
 import {
   BackSide,
+  BufferGeometry,
   CanvasTexture,
+  Float32BufferAttribute,
   Group,
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
+  Points,
   Raycaster,
   SRGBColorSpace,
   Scene,
+  ShaderMaterial,
   SphereGeometry,
   Vector2,
   Vector3,
@@ -29,6 +33,7 @@ import { sphereSegments } from './globeLines';
 import { nearestShape } from './nearestShape';
 import globeUrl from '#data/generated/globe.json?url';
 import { markFill, type Mark, type MapPalette } from './palette';
+import { SIDEREAL_ANGLE, STAR_STRIDE, starLook, type StarData } from './stars';
 
 interface GlobeData {
   width: number;
@@ -69,6 +74,34 @@ const LINE_RADIUS = 1.001;
 const LINE_WIDTHS = { grid: 0.6, border: 0.7, coast: 0.65, hover: 0.8 } as const;
 type LineKind = keyof typeof LINE_WIDTHS;
 const DEG = Math.PI / 180;
+/** The sky's radius: far enough that zooming barely shifts the stars, inside the camera's far plane. */
+const SKY_RADIUS = 50;
+
+/** Round, soft-edged stars of a fixed screen size, whatever the distance. */
+const STAR_VERTEX = /* glsl */ `
+  attribute float size;
+  attribute vec4 tint;
+  uniform float pixelRatio;
+  varying vec4 vTint;
+  varying float vEdge;
+  void main() {
+    vTint = tint;
+    // One extra pixel around each star leaves room for a smooth edge.
+    vEdge = size / (size + 1.0);
+    gl_PointSize = (size + 1.0) * pixelRatio;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const STAR_FRAGMENT = /* glsl */ `
+  varying vec4 vTint;
+  varying float vEdge;
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    float a = vTint.a * clamp((vEdge - d) / (1.0 - vEdge) + 0.5, 0.0, 1.0);
+    if (a <= 0.0) discard;
+    gl_FragColor = vec4(vTint.rgb, a);
+  }
+`;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
@@ -106,6 +139,8 @@ export class GlobeView {
   private dpr = 1;
   private readonly lines: Record<Exclude<LineKind, 'hover'>, LineSegments2>;
   private hoverLine: LineSegments2 | null = null;
+  private sky: Points<BufferGeometry, ShaderMaterial> | null = null;
+  private stars: StarData | null = null;
 
   constructor(canvas: HTMLCanvasElement, data: GlobeData, palette: MapPalette) {
     this.data = data;
@@ -256,6 +291,56 @@ export class GlobeView {
     }
   }
 
+  /* ---------- stars ---------- */
+
+  /** Show the night sky around the globe, or none (null). It turns with the Earth. */
+  setStars(stars: StarData | null): void {
+    if (stars && stars !== this.stars) {
+      this.disposeSky();
+      this.sky = this.makeSky(stars);
+      this.sphere.add(this.sky);
+    }
+    this.stars = stars ?? this.stars;
+    if (this.sky) this.sky.visible = stars !== null;
+  }
+
+  private makeSky(stars: StarData): Points<BufferGeometry, ShaderMaterial> {
+    const count = stars.length / STAR_STRIDE;
+    const positions = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const tints = new Float32Array(count * 4);
+    for (let n = 0; n < count; n++) {
+      const i = n * STAR_STRIDE;
+      // The same frame as project(): longitude from the star's right ascension, latitude from its declination.
+      const a = (stars[i] - SIDEREAL_ANGLE) * DEG;
+      const b = stars[i + 1] * DEG;
+      positions.set([Math.cos(b) * Math.cos(a) * SKY_RADIUS, Math.sin(b) * SKY_RADIUS, -Math.cos(b) * Math.sin(a) * SKY_RADIUS], n * 3);
+      const look = starLook(stars[i + 2], stars[i + 3]);
+      sizes[n] = look.size;
+      tints.set([look.r / 255, look.g / 255, look.b / 255, look.alpha], n * 4);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('size', new Float32BufferAttribute(sizes, 1));
+    geometry.setAttribute('tint', new Float32BufferAttribute(tints, 4));
+    const material = new ShaderMaterial({
+      vertexShader: STAR_VERTEX,
+      fragmentShader: STAR_FRAGMENT,
+      uniforms: { pixelRatio: { value: this.dpr } },
+      transparent: true,
+      depthWrite: false,
+    });
+    return new Points(geometry, material);
+  }
+
+  private disposeSky(): void {
+    if (!this.sky) return;
+    this.sphere.remove(this.sky);
+    this.sky.geometry.dispose();
+    this.sky.material.dispose();
+    this.sky = null;
+  }
+
   /* ---------- camera ---------- */
 
   resize(width: number, height: number, dpr: number): void {
@@ -265,6 +350,7 @@ export class GlobeView {
     this.dpr = dpr;
     for (const kind of ['grid', 'border', 'coast'] as const) this.sizeLine(this.lines[kind], kind);
     if (this.hoverLine) this.sizeLine(this.hoverLine, 'hover');
+    if (this.sky) this.sky.material.uniforms.pixelRatio.value = dpr;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
@@ -422,6 +508,7 @@ export class GlobeView {
     this.rim.geometry.dispose();
     this.rim.material.dispose();
     for (const line of [...Object.values(this.lines), this.hoverLine]) if (line) this.disposeLine(line);
+    this.disposeSky();
     this.renderer.dispose();
   }
 }

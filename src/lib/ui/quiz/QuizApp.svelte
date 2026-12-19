@@ -651,6 +651,12 @@
     if (status === 'ready') stage?.setPalette(colors);
   });
 
+  // Real stars behind the map, at night only.
+  $effect(() => {
+    const night = theme === 'dark';
+    if (status === 'ready') stage?.setStars(night);
+  });
+
   $effect(() => {
     // Read the marks first, so this re-runs when they change even before the map exists.
     const marks = displayMarks;

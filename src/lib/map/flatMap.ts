@@ -6,6 +6,7 @@
 import type { MapData, MapLevel } from './mapData';
 import { markFill, type Mark, type MapPalette } from './palette';
 import { nearestShape } from './nearestShape';
+import { paintSky, type StarData } from './stars';
 
 export interface Rect {
   x0: number;
@@ -114,6 +115,9 @@ export class FlatMapView {
   /** Fonts for map labels, from the page's CSS. */
   labelFont = '500 12px sans-serif';
   monoFont = 'monospace';
+  /** Stars around the framed map (dark mode in the quiz), and their sky painted at the current size. */
+  private stars: StarData | null = null;
+  private sky: HTMLCanvasElement | null = null;
 
   constructor(canvas: HTMLCanvasElement, map: MapData) {
     this.map = map;
@@ -139,6 +143,22 @@ export class FlatMapView {
     const canvas = this.context.canvas;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
+    this.sky = null;
+  }
+
+  /** Show the night sky around the framed map, or none (null). */
+  setStars(stars: StarData | null): void {
+    if (stars !== this.stars) this.sky = null;
+    this.stars = stars;
+  }
+
+  private skyCanvas(): HTMLCanvasElement | null {
+    if (!this.stars || !this.framed) return null;
+    if (!this.sky) {
+      this.sky = document.createElement('canvas');
+      paintSky(this.sky, this.stars, this.width, this.height, this.dpr);
+    }
+    return this.sky;
   }
 
   /**
@@ -355,6 +375,8 @@ export class FlatMapView {
     const level = this.level();
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    const sky = this.skyCanvas();
+    if (sky) c.drawImage(sky, 0, 0);
     if (!this.framed) {
       c.fillStyle = palette.ocean;
       c.fillRect(0, 0, c.canvas.width, c.canvas.height);

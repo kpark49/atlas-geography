@@ -10,6 +10,7 @@ import type { GlobeView } from './globe';
 import type { MapData } from './mapData';
 import type { Mark, MapPalette } from './palette';
 import { COAST_REACH, dotAt, resolvePick, type SnapPoint } from './picking';
+import { loadStars, type StarData } from './stars';
 
 export type ViewMode = 'map' | 'globe';
 type Direction = 'N' | 'S' | 'E' | 'W';
@@ -86,6 +87,10 @@ export class MapStage {
   private quiet: ReadonlySet<number> = new Set();
   /** Which countries' dots the flat map shows (all, by default). */
   private dotShown: ((index: number) => boolean) | null = null;
+  /** Whether the night sky shows behind the map, and the star catalog once loaded. */
+  private starsOn = false;
+  private stars: StarData | null = null;
+  private starsLoading: Promise<void> | null = null;
 
   constructor(elements: StageElements, map: MapData, palette: MapPalette, callbacks: StageCallbacks) {
     this.elements = elements;
@@ -313,6 +318,33 @@ export class MapStage {
     this.invalidate();
   }
 
+  /**
+   * Show real stars behind the framed map and around the globe (the quiz's
+   * dark theme). The star catalog loads on first use.
+   */
+  setStars(on: boolean): void {
+    this.starsOn = on;
+    if (on && !this.stars) {
+      this.starsLoading ??= loadStars()
+        .then((stars) => {
+          this.stars = stars;
+          if (!this.destroyed) this.applyStars();
+        })
+        .catch(() => {
+          // The sky is decoration: without it the map works the same.
+          this.starsLoading = null;
+        });
+    }
+    this.applyStars();
+  }
+
+  private applyStars(): void {
+    const stars = this.starsOn ? this.stars : null;
+    this.flat.setStars(stars);
+    this.globe?.setStars(stars);
+    this.invalidate();
+  }
+
   /** Frame the flat map in an oval with a grid (the default), or let the ocean fill the screen. */
   setFramed(framed: boolean): void {
     this.flat.framed = framed;
@@ -361,6 +393,7 @@ export class MapStage {
         globe.fitDistance();
         globe.setMarks(this.marks);
         globe.setQuiet(this.quiet);
+        globe.setStars(this.starsOn ? this.stars : null);
         return globe;
       });
       try {
