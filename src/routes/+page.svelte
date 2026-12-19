@@ -36,8 +36,6 @@
   let globePointed = $state<GlobePart | null>(null);
   /** Clicking a continent on the globe opens its map quiz. */
   const GLOBE_LINKS = Object.fromEntries(PARTS.map((q) => [PART_OF[q.slug], mapQuizPath(q)])) as Record<GlobePart, string>;
-  /** The footer's lists: the five parts of the world. */
-  const FOOTER_PARTS = ['africa', 'americas', 'asia', 'europe', 'oceania'].map(quizBySlug);
 
   /** Each smaller region's four best-known flags, worked out in +page.server.ts when the page is built. */
   let { data }: { data: { regionFlags: Record<string, string[]> } } = $props();
@@ -223,11 +221,11 @@
       </nav>
       <nav class="foot-col" aria-label="Map quizzes">
         <h3>Map quizzes</h3>
-        <ul>{#each FOOTER_PARTS as q (q.slug)}<li><a href={mapQuizPath(q)}>{q.name}</a></li>{/each}</ul>
+        <ul>{#each PARTS as q (q.slug)}<li><a href={mapQuizPath(q)}>{q.name}</a></li>{/each}</ul>
       </nav>
       <nav class="foot-col" aria-label="Flag quizzes">
         <h3>Flag quizzes</h3>
-        <ul>{#each FOOTER_PARTS as q (q.slug)}<li><a href={flagQuizPath(q)}>{q.name}</a></li>{/each}</ul>
+        <ul>{#each PARTS as q (q.slug)}<li><a href={flagQuizPath(q)}>{q.name}</a></li>{/each}</ul>
       </nav>
     </div>
     <div class="legal">
