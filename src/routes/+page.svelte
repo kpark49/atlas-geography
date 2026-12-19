@@ -3,7 +3,6 @@
   import homeMap from '#data/generated/home-map.json';
   import SiteHeader from '#lib/ui/SiteHeader.svelte';
   import PageHead from '#lib/ui/PageHead.svelte';
-  import AsciiGlobe from '#lib/ui/AsciiGlobe.svelte';
   import CountryTicker from '#lib/ui/CountryTicker.svelte';
   import RegionGlobe, { type GlobePart } from '#lib/ui/RegionGlobe.svelte';
   import { MAP_QUIZZES, flagQuizPath, mapQuizPath, quizBySlug } from '#lib/mapQuizzes.ts';
@@ -202,10 +201,7 @@
 <footer>
   <CountryTicker />
   <div class="wrap">
-    <div class="word-row">
-      <p class="big-word" aria-hidden="true">Atlas</p>
-      <div class="globe"><AsciiGlobe /></div>
-    </div>
+    <p class="big-word" aria-hidden="true">Atlas</p>
     <div class="foot-cols">
       <div class="foot-brand">
         <a class="foot-logo" href="/">Atlas</a>
@@ -599,22 +595,8 @@
     padding-top: 64px;
     padding-bottom: 40px;
   }
-  .word-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 24px;
-    margin-bottom: 32px;
-  }
-  /* The ASCII globe in the footer's corner, opposite the name. */
-  .globe {
-    flex: none;
-    width: clamp(140px, 22vw, 280px);
-    aspect-ratio: 1;
-    color: #fff;
-  }
   .big-word {
-    margin: 0;
+    margin: 0 0 32px;
     font: 400 clamp(72px, 13vw, 180px)/1 var(--serif);
     letter-spacing: -0.03em;
   }
