@@ -4,6 +4,7 @@
   import SiteHeader from '#lib/ui/SiteHeader.svelte';
   import PageHead from '#lib/ui/PageHead.svelte';
   import AsciiGlobe from '#lib/ui/AsciiGlobe.svelte';
+  import CountryTicker from '#lib/ui/CountryTicker.svelte';
   import RegionGlobe, { type GlobePart } from '#lib/ui/RegionGlobe.svelte';
   import { MAP_QUIZZES, flagQuizPath, mapQuizPath, quizBySlug } from '#lib/mapQuizzes.ts';
   import { store } from '#lib/state/storage.ts';
@@ -201,6 +202,7 @@
 </main>
 
 <footer>
+  <CountryTicker />
   <div class="wrap">
     <div class="word-row">
       <p class="big-word" aria-hidden="true">Atlas</p>
