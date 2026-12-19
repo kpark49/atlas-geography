@@ -47,9 +47,6 @@
     width: max-content;
     animation: scroll var(--duration) linear infinite;
   }
-  .ticker:hover .track {
-    animation-play-state: paused;
-  }
   ul {
     display: flex;
     margin: 0;
