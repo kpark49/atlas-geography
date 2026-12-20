@@ -102,7 +102,7 @@
     let trail: { t: number; lon: number; lat: number }[] = [];
     let over = false;
     /** How strongly each part shows its own colour, from 0 (grey) to 1. */
-    const weight: Record<string, number> = { af: 1, na: 1, sa: 1, as: 1, eu: 1, oc: 1, x: 0 };
+    const weight: Record<string, number> = { af: 1, na: 1, sa: 1, as: 1, eu: 1, oc: 1, x: 0, ice: 1 };
     let colours = palette();
 
     function palette() {
@@ -156,7 +156,7 @@
       for (const [part, shape] of groups) {
         ctx!.beginPath();
         path(shape);
-        if (part === 'ice') ctx!.fillStyle = `rgb(${colours.ice.join(',')})`;
+        if (part === 'ice') ctx!.fillStyle = mix(colours.off, colours.ice, weight.ice);
         else ctx!.fillStyle = mix(colours.off, part === 'x' ? colours.off : colours.tints[part], part === 'x' ? 0 : weight[part]);
         ctx!.fill();
         ctx!.stroke();
@@ -203,7 +203,8 @@
         moving ||= Math.abs(dLat) > 0.05;
       }
       lon = ((lon + 540) % 360) - 180;
-      for (const part of Object.keys(TINTS)) {
+      // The ice belongs to no continent, so it greys out whenever one is lit.
+      for (const part of [...Object.keys(TINTS), 'ice']) {
         const lit = target ?? pointed;
         const goal = !lit || lit === part ? 1 : 0;
         weight[part] += (goal - weight[part]) * ease(FADE_RATE);
