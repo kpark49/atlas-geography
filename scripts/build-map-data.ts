@@ -717,6 +717,8 @@ function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPo
 
 /** Which colour each country takes on the home page's globe: its part of the world, or 'x' for land that is not a quiz country. */
 const GLOBE_TINT: Record<string, string> = { Africa: 'af', Asia: 'as', Europe: 'eu', 'N. America': 'na', 'S. America': 'sa', Oceania: 'oc' };
+/** Greenland and Antarctica: their own group, drawn as ice (as on the quiz map). */
+const GLOBE_ICE = new Set(['GRL', 'ATA']);
 
 /** The home page globe is drawn larger than the flat map and turns, so it keeps more coastline and smaller islands. */
 const HOME_GLOBE_WEIGHT = 2e-5;
@@ -734,7 +736,7 @@ function homeGlobe(topology: AnyTopology, original: Feature<Polygon | MultiPolyg
   const continentOf = new Map(REGIONS.flatMap((r) => r.countries.map((id) => [id, r.continent] as const)));
   const groups: Record<string, Position[][][]> = {};
   features.forEach((feature, i) => {
-    const tint = GLOBE_TINT[continentOf.get(ids[i]) ?? ''] ?? 'x';
+    const tint = GLOBE_ICE.has(ids[i]) ? 'ice' : (GLOBE_TINT[continentOf.get(ids[i]) ?? ''] ?? 'x');
     const parts = partsOf(feature.geometry);
     const largest = parts.reduce((a, b) => (geoArea({ type: 'Polygon', coordinates: b }) > geoArea({ type: 'Polygon', coordinates: a }) ? b : a));
     for (const part of parts) {

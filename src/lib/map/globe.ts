@@ -32,7 +32,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { sphereSegments } from './globeLines';
 import { nearestShape } from './nearestShape';
 import globeUrl from '#data/generated/globe.json?url';
-import { markFill, type Mark, type MapPalette } from './palette';
+import { ICE_SHEETS, markFill, type Mark, type MapPalette } from './palette';
 import { SIDEREAL_ANGLE, STAR_STRIDE, starLook, type StarData } from './stars';
 
 interface GlobeData {
@@ -223,6 +223,10 @@ export class GlobeView {
     c.fillRect(0, 0, this.data.width, this.data.height);
     c.fillStyle = p.land;
     for (const path of this.fills) c.fill(path, 'evenodd');
+    if (p.ice !== p.land) {
+      c.fillStyle = p.ice;
+      for (const index of ICE_SHEETS) c.fill(this.fills[index], 'evenodd');
+    }
     this.rim.material.color.set(p.edge);
     for (const kind of ['grid', 'border', 'coast'] as const) this.lines[kind].material.color.set(this.lineColor(kind));
     this.hoverLine?.material.color.set(this.lineColor('hover'));

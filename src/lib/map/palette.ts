@@ -2,13 +2,26 @@
  * Canvas colors for the map, globe and effects. DOM colors live as CSS
  * variables in src/app.css; both come from the quiz prototype.
  */
+import { COUNTRY_BY_ID } from '#lib/countries.ts';
+
 export type ThemeName = 'light' | 'dark';
+
+/**
+ * Greenland and Antarctica, painted as ice (`palette.ice`) instead of land.
+ * Both are territories, so they are never marked or hovered.
+ */
+export const ICE_SHEETS: readonly number[] = ['GRL', 'ATA'].flatMap((id) => {
+  const country = COUNTRY_BY_ID.get(id);
+  return country ? [country.index] : [];
+});
 
 export interface MapPalette {
   ink: string;
   muted: string;
   ocean: string;
   land: string;
+  /** Greenland and Antarctica (see ICE_SHEETS). */
+  ice: string;
   coast: string;
   edge: string;
   grid: string;
@@ -40,6 +53,7 @@ export const PALETTES: Record<ThemeName, MapPalette> = {
     muted: '#94a3b8',
     ocean: '#f4f5f6',
     land: '#ffffff',
+    ice: '#ffffff',
     coast: '#475569',
     edge: '#b6c2d1',
     grid: '#e9ebef',
@@ -65,6 +79,7 @@ export const PALETTES: Record<ThemeName, MapPalette> = {
     muted: '#6f7d99',
     ocean: '#1e283c',
     land: '#2a4050',
+    ice: '#435671',
     coast: '#adb9ce',
     edge: '#5a6a8c',
     grid: '#263149',

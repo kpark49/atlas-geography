@@ -4,7 +4,7 @@
  * Knows nothing about quizzes: callers pass in marks and the hovered country.
  */
 import type { MapData, MapLevel } from './mapData';
-import { markFill, type Mark, type MapPalette } from './palette';
+import { ICE_SHEETS, markFill, type Mark, type MapPalette } from './palette';
 import { nearestShape } from './nearestShape';
 import { paintSky, type StarData } from './stars';
 
@@ -396,6 +396,10 @@ export class FlatMapView {
 
     c.fillStyle = palette.land;
     for (const path of level.fills) c.fill(path, 'evenodd');
+    if (palette.ice !== palette.land) {
+      c.fillStyle = palette.ice;
+      for (const index of ICE_SHEETS) if (level.fills[index]) c.fill(level.fills[index], 'evenodd');
+    }
     for (const [index, mark] of marks) {
       c.fillStyle = markFill(palette, mark);
       c.fill(level.fills[index], 'evenodd');

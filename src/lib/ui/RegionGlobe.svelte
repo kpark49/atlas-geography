@@ -83,7 +83,8 @@
     if (!ctx) return;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let geo: typeof import('d3-geo') | null = null;
-    let groups: [GlobePart | 'x', GeoPermissibleObjects][] = [];
+    /** Land by colour group: a continent, 'x' for other territories, 'ice' for Greenland and Antarctica. */
+    let groups: [GlobePart | 'x' | 'ice', GeoPermissibleObjects][] = [];
     let projection: GeoProjection;
     let path: GeoPath;
     let sphere: GeoPermissibleObjects = { type: 'Sphere' };
@@ -116,6 +117,8 @@
         // Hairline borders like a printed atlas: ink on paper, a light line in the dark theme (black would vanish there).
         border: css.getPropertyValue(dark ? '--coast' : '--ink').trim(),
         off: hex(css.getPropertyValue('--off')),
+        // Greenland and Antarctica as ice in the dark theme; grey like other territories in the light one.
+        ice: dark ? hex(css.getPropertyValue('--globe-ice')) : hex(css.getPropertyValue('--off')),
         tints: Object.fromEntries(Object.entries(TINTS).map(([k, h]) => [k, tint(h)])) as Record<GlobePart, Rgb>,
       };
     }
@@ -153,7 +156,8 @@
       for (const [part, shape] of groups) {
         ctx!.beginPath();
         path(shape);
-        ctx!.fillStyle = mix(colours.off, part === 'x' ? colours.off : colours.tints[part], part === 'x' ? 0 : weight[part]);
+        if (part === 'ice') ctx!.fillStyle = `rgb(${colours.ice.join(',')})`;
+        else ctx!.fillStyle = mix(colours.off, part === 'x' ? colours.off : colours.tints[part], part === 'x' ? 0 : weight[part]);
         ctx!.fill();
         ctx!.stroke();
       }
@@ -231,7 +235,7 @@
       if (Math.hypot(dx, dy) > projection.scale()) return null;
       const at = projection.invert?.([x, y]);
       if (!at) return null;
-      for (const [part, shape] of groups) if (part !== 'x' && geo.geoContains(shape, at)) return part;
+      for (const [part, shape] of groups) if (part !== 'x' && part !== 'ice' && geo.geoContains(shape, at)) return part;
       return null;
     }
 
@@ -355,9 +359,10 @@
         fetch(globeUrl).then((r) => (r.ok ? (r.json() as Promise<Record<string, number[][][][]>>) : Promise.reject(new Error('Could not load the globe')))),
       ]);
       geo = module;
-      groups = Object.entries(data).map(([part, coordinates]) => [part as GlobePart | 'x', { type: 'MultiPolygon', coordinates }]);
-      // Grey land first, so the coloured parts' borders sit on top.
-      groups.sort((a, b) => (a[0] === 'x' ? -1 : b[0] === 'x' ? 1 : 0));
+      groups = Object.entries(data).map(([part, coordinates]) => [part as GlobePart | 'x' | 'ice', { type: 'MultiPolygon', coordinates }]);
+      // Grey land and ice first, so the coloured parts' borders sit on top.
+      const under = (part: string) => (part === 'x' || part === 'ice' ? 0 : 1);
+      groups.sort((a, b) => under(a[0]) - under(b[0]));
       projection = geo.geoOrthographic().clipAngle(90).precision(0.4);
       path = geo.geoPath(projection, ctx!);
       graticule = geo.geoGraticule10();

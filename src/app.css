@@ -17,6 +17,7 @@
   /* Small decorative maps drawn as SVG (home page) */
   --ocean: #f4f5f6;
   --land: #fff;
+  --ice: #fff;
   --coast: #475569;
   --ok-fill: #9ccfae;
   --no-fill: #f0a8a8;
@@ -46,6 +47,9 @@
   --retry: #facc15;
   --ocean: #1e283c;
   --land: #2a4050;
+  --ice: #435671;
+  /* Greenland and Antarctica on the home page's continent globe: whiter than on the maps. */
+  --globe-ice: #c3cddb;
   --coast: #adb9ce;
   --ok-fill: #2f7a53;
   --no-fill: #8f424c;

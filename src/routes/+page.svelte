@@ -21,6 +21,8 @@
   /** The Flag quiz card's picture: six well-known flags. */
   const CARD_FLAGS = [japan, brazil, canada, southAfrica, sweden, india];
   const QUIZ_MARKS = new Map(homeMap.quizMarks.map((m) => [m.id, m.mark]));
+  /** Greenland and Antarctica, drawn as ice (as on the quiz map). */
+  const ICE = new Set(['GRL', 'ATA']);
   const WORLD_SIZE = COURSE_COUNTRIES.length;
 
   /** The regions section: each part of the world, a world map tinted by continent, then every smaller region. */
@@ -111,7 +113,7 @@
       <span class="thumb" aria-hidden="true">
         <svg viewBox="0 0 {homeMap.width} {homeMap.height}">
           {#each homeMap.countries as country (country.id)}
-            <path d={country.d} class={QUIZ_MARKS.get(country.id)} />
+            <path d={country.d} class={QUIZ_MARKS.get(country.id) ?? (ICE.has(country.id) ? 'ice' : undefined)} />
           {/each}
           {#each homeMap.quizMarks as m (m.id)}
             <g class="mark {m.mark}" transform="translate({m.x} {m.y})">
@@ -387,6 +389,9 @@
     stroke-width: 0.6;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
+  }
+  .thumb path.ice {
+    fill: var(--ice);
   }
   .thumb path.ok {
     fill: var(--ok-fill);
