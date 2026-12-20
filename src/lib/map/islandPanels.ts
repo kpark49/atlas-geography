@@ -4,7 +4,7 @@
  * prepared at build time in a 304 x 170 space and scaled to the panel size.
  */
 import panelsUrl from '#data/generated/panels.json?url';
-import { markDot, markFill, type Mark, type MapPalette } from './palette';
+import { landColor, markDot, markFill, type Mark, type MapPalette } from './palette';
 
 interface PanelData {
   title: string;
@@ -111,7 +111,7 @@ export class IslandPanelView {
     c.fillRect(0, 0, this.panel.width, this.panel.height);
 
     for (const { index, path } of this.panel.countries) {
-      c.fillStyle = palette.land;
+      c.fillStyle = landColor(palette, index);
       c.fill(path, 'evenodd');
       const mark = marks.get(index);
       if (mark) {

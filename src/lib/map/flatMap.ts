@@ -4,7 +4,7 @@
  * Knows nothing about quizzes: callers pass in marks and the hovered country.
  */
 import type { MapData, MapLevel } from './mapData';
-import { ICE_SHEETS, markFill, type Mark, type MapPalette } from './palette';
+import { ICE_SHEETS, landTones, markFill, type Mark, type MapPalette } from './palette';
 import { nearestShape } from './nearestShape';
 import { paintSky, type StarData } from './stars';
 
@@ -396,6 +396,10 @@ export class FlatMapView {
 
     c.fillStyle = palette.land;
     for (const path of level.fills) c.fill(path, 'evenodd');
+    for (const tone of landTones(palette)) {
+      c.fillStyle = tone.color;
+      for (const index of tone.indexes) if (level.fills[index]) c.fill(level.fills[index], 'evenodd');
+    }
     // Where the theme has its own ice color, Greenland and Antarctica keep it under any shading (Learn's faint and quiet land).
     const iced = palette.ice !== palette.land;
     const shaded = (index: number) => !(iced && ICE_SHEETS.includes(index));
