@@ -239,9 +239,13 @@ export class GlobeView {
     c.drawImage(this.baseCanvas, 0, 0);
     const scale = this.textureWidth / this.data.width;
     c.setTransform(scale, 0, 0, scale, 0, 0);
+    // Where the theme has its own ice color, Greenland and Antarctica keep it under any shading (Learn's faint and quiet land).
+    const iced = this.palette.ice !== this.palette.land;
+    const shaded = (index: number) => !(iced && ICE_SHEETS.includes(index));
     c.fillStyle = this.palette.mutedFill;
-    for (const index of this.quiet) c.fill(this.fills[index], 'evenodd');
+    for (const index of this.quiet) if (shaded(index)) c.fill(this.fills[index], 'evenodd');
     for (const [index, mark] of this.marks) {
+      if (!shaded(index)) continue;
       c.fillStyle = markFill(this.palette, mark);
       c.fill(this.fills[index], 'evenodd');
     }

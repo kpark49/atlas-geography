@@ -396,11 +396,15 @@ export class FlatMapView {
 
     c.fillStyle = palette.land;
     for (const path of level.fills) c.fill(path, 'evenodd');
-    if (palette.ice !== palette.land) {
+    // Where the theme has its own ice color, Greenland and Antarctica keep it under any shading (Learn's faint and quiet land).
+    const iced = palette.ice !== palette.land;
+    const shaded = (index: number) => !(iced && ICE_SHEETS.includes(index));
+    if (iced) {
       c.fillStyle = palette.ice;
       for (const index of ICE_SHEETS) if (level.fills[index]) c.fill(level.fills[index], 'evenodd');
     }
     for (const [index, mark] of marks) {
+      if (!shaded(index)) continue;
       c.fillStyle = markFill(palette, mark);
       c.fill(level.fills[index], 'evenodd');
     }
@@ -422,8 +426,8 @@ export class FlatMapView {
       c.fillStyle = palette.mutedFill;
       c.strokeStyle = palette.quietLine;
       c.lineWidth = 0.9 / k;
-      for (const index of quiet) c.fill(level.fills[index], 'evenodd');
-      for (const index of quiet) c.stroke(level.outlines[index] ?? level.fills[index]);
+      for (const index of quiet) if (shaded(index)) c.fill(level.fills[index], 'evenodd');
+      for (const index of quiet) if (shaded(index)) c.stroke(level.outlines[index] ?? level.fills[index]);
       // The soft outlines also run along the kept countries' edges: redraw the real lines inside the kept land.
       c.save();
       c.clip(this.keptLand(level, quiet));
