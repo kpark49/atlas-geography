@@ -64,7 +64,7 @@ export const PALETTES: Record<ThemeName, MapPalette> = {
     ink: '#eef1f7',
     muted: '#6f7d99',
     ocean: '#1e283c',
-    land: '#313d55',
+    land: '#2a4050',
     coast: '#adb9ce',
     edge: '#5a6a8c',
     grid: '#263149',
