@@ -33,14 +33,14 @@
 
 :root.dark {
   --map-cursor: url('./assets/crosshair-dark.svg') 11 11, crosshair;
-  --bg: #1a2233;
+  --bg: #151b29;
   --surface: #222c41;
   --ink: #eef1f7;
   --border: #6f7d99;
   --divider: #354158;
   --sky: #4cc3fa;
   --dim: #b3bdd0;
-  --halo: #1a2233;
+  --halo: #151b29;
   --correct: #4ade80;
   --wrong: #f87171;
   --retry: #facc15;
