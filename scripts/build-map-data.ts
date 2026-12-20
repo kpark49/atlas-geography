@@ -31,6 +31,7 @@ import { Delaunay } from 'd3-delaunay';
 import type { Feature, MultiLineString, Polygon, MultiPolygon, Position } from 'geojson';
 import { COUNTRY_FACTS, MERGES } from './country-table.ts';
 import { FOCUS_BOX, FOCUS_WHOLE, REGIONS } from '../src/lib/learning/regions.ts';
+import { colorNeighbors } from '../src/lib/map/tones.ts';
 
 const require = createRequire(import.meta.url);
 const topojson = require('topojson-client') as typeof import('topojson-client');
@@ -522,6 +523,15 @@ function main() {
     };
   });
 
+  const countryList = facts.map((f, i) => ({
+    ...f,
+    neighbors: (neighbors.get(names[i]) ?? [])
+      .map((n) => COUNTRY_FACTS.get(MERGES[n] ?? n)?.id)
+      .filter((id): id is string => Boolean(id) && id !== f.id),
+  }));
+  const indexOf = new Map(countryList.map((c, i) => [c.id, i]));
+  const tones = colorNeighbors(countryList.map((c) => c.neighbors.flatMap((id) => indexOf.get(id) ?? [])));
+
   /* write */
   mkdirSync(OUT_DIR, { recursive: true });
   const write = (file: string, data: unknown) => {
@@ -530,15 +540,7 @@ function main() {
     console.log(`${file.padEnd(18)} ${(text.length / 1024).toFixed(0).padStart(5)} KB`);
   };
 
-  write(
-    'countries.json',
-    facts.map((f, i) => ({
-      ...f,
-      neighbors: (neighbors.get(names[i]) ?? [])
-        .map((n) => COUNTRY_FACTS.get(MERGES[n] ?? n)?.id)
-        .filter((id): id is string => Boolean(id) && id !== f.id),
-    })),
-  );
+  write('countries.json', countryList);
   write('map-coarse.json', {
     width: MAP_WIDTH,
     height: MAP_HEIGHT,
@@ -560,7 +562,7 @@ function main() {
     graticule: encodeGlobe(geoGraticule10(), 1),
   });
   write('panels.json', panels);
-  const home = buildHomeMap(topology, original, facts.map((f) => f.id), names);
+  const home = buildHomeMap(topology, original, facts.map((f) => f.id), names, tones);
   write('home-map.json', home.map);
   write('home-globe.json', home.globe);
   write('learn-map.json', buildLearnMap(medium.topology, original, facts.map((f) => f.id), projection, encodeFlat));
@@ -656,7 +658,7 @@ const HOME_MAP_MIN_AREA = 1.5e-4;
 const HOME_MAP_WEIGHT = 1e-4;
 
 /** A small, simplified world map as plain SVG paths, drawn straight into the prerendered home page. */
-function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPolygon>[], ids: string[], names: string[]) {
+function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPolygon>[], ids: string[], names: string[], tones: number[]) {
   const simple = simplifier.simplify(simplifier.presimplify(topology, simplifier.sphericalTriangleArea), HOME_MAP_WEIGHT);
   const features = (topojson.feature(simple, simple.objects.countries) as unknown as { features: Feature<Polygon | MultiPolygon>[] }).features
     // Simplification can turn a shape inside out or erase it; fall back to the original. Shapes outside the topology (Tuvalu) are too small to show.
@@ -668,7 +670,7 @@ function buildHomeMap(topology: AnyTopology, original: Feature<Polygon | MultiPo
       const coordinates = parts.filter((part) => part === largest || geoArea({ type: 'Polygon', coordinates: part }) > HOME_MAP_MIN_AREA);
       return { id: ids[i], feature: { ...feature, geometry: { type: 'MultiPolygon', coordinates } } as Feature<MultiPolygon> };
     });
-  const globe = homeGlobe(topology, original, ids);
+  const globe = homeGlobe(topology, original, ids, tones);
   kept.splice(names.indexOf('Antarctica'), 1);
   const projection = geoNaturalEarth1()
     .rotate([-ROTATION, 0])
@@ -729,14 +731,15 @@ const HOME_GLOBE_MIN_AREA = 2e-5;
  * plenty at its size), simplified on their own and grouped by part of the world so
  * the page fills each group in one go. Loaded only when the regions section comes near.
  */
-function homeGlobe(topology: AnyTopology, original: Feature<Polygon | MultiPolygon>[], ids: string[]) {
+function homeGlobe(topology: AnyTopology, original: Feature<Polygon | MultiPolygon>[], ids: string[], tones: number[]) {
   const simple = simplifier.simplify(simplifier.presimplify(structuredClone(topology), simplifier.sphericalTriangleArea), HOME_GLOBE_WEIGHT);
   const features = (topojson.feature(simple, simple.objects.countries) as unknown as { features: Feature<Polygon | MultiPolygon>[] }).features
     .map((feature, i) => (!feature.geometry || geoArea(feature) > 2 * Math.PI ? original[i] : feature));
   const continentOf = new Map(REGIONS.flatMap((r) => r.countries.map((id) => [id, r.continent] as const)));
   const groups: Record<string, Position[][][]> = {};
   features.forEach((feature, i) => {
-    const tint = GLOBE_ICE.has(ids[i]) ? 'ice' : (GLOBE_TINT[continentOf.get(ids[i]) ?? ''] ?? 'x');
+    // Keyed by colour group and shade tone, e.g. 'af/2'; the ice takes no tone.
+    const tint = GLOBE_ICE.has(ids[i]) ? 'ice' : `${GLOBE_TINT[continentOf.get(ids[i]) ?? ''] ?? 'x'}/${tones[i]}`;
     const parts = partsOf(feature.geometry);
     const largest = parts.reduce((a, b) => (geoArea({ type: 'Polygon', coordinates: b }) > geoArea({ type: 'Polygon', coordinates: a }) ? b : a));
     for (const part of parts) {

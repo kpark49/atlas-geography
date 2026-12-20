@@ -12,6 +12,7 @@
   import { onMount } from 'svelte';
   import globeUrl from '#data/generated/home-globe.json?url';
   import type { GeoPath, GeoPermissibleObjects, GeoProjection } from 'd3-geo';
+  import { shiftRgb, TONE_STEPS, type Rgb } from '#lib/map/tones.ts';
 
   let {
     focus = null,
@@ -39,6 +40,8 @@
     eu: [16, 50],
     oc: [150, -18],
   };
+  /** How far each country steps lighter or darker than its neighbors (OKLab lightness), so borders read within a continent. */
+  const SHADE = 0.03;
   /** Degrees of longitude per second while idle: one turn a minute. */
   const SPIN = 6;
   /** The latitude facing the viewer while idle, so the northern continents read well. */
@@ -57,13 +60,13 @@
   /** The fastest a fling can turn the globe (degrees per second). */
   const MAX_FLING = 240;
 
-  type Rgb = [number, number, number];
   const hex = (h: string): Rgb => {
     const v = h.trim().replace('#', '');
     const n = parseInt(v.length === 3 ? [...v].map((c) => c + c).join('') : v, 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   };
-  const mix = (a: Rgb, b: Rgb, t: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`;
+  const mix = (a: Rgb, b: Rgb, t: number): Rgb => a.map((v, i) => v + (b[i] - v) * t) as Rgb;
+  const css = (c: Rgb) => `rgb(${c.map(Math.round).join(',')})`;
   /** The signed shortest turn from a to b, in degrees. */
   const turn = (a: number, b: number) => ((((b - a) % 360) + 540) % 360) - 180;
 
@@ -74,6 +77,7 @@
     target = focus;
     wake();
   });
+
   /** The continent under the pointer, which the canvas shows with a pointer cursor. */
   let pointed = $state<GlobePart | null>(null);
   let dragging = $state(false);
@@ -83,8 +87,8 @@
     if (!ctx) return;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let geo: typeof import('d3-geo') | null = null;
-    /** Land by colour group: a continent, 'x' for other territories, 'ice' for Greenland and Antarctica. */
-    let groups: [GlobePart | 'x' | 'ice', GeoPermissibleObjects][] = [];
+    /** Land by colour group (a continent, 'x' for other territories, 'ice' for Greenland and Antarctica) and shade tone. */
+    let groups: [GlobePart | 'x' | 'ice', number, GeoPermissibleObjects][] = [];
     let projection: GeoProjection;
     let path: GeoPath;
     let sphere: GeoPermissibleObjects = { type: 'Sphere' };
@@ -153,11 +157,14 @@
       ctx!.lineJoin = 'round';
       ctx!.lineWidth = 0.5;
       ctx!.strokeStyle = colours.border;
-      for (const [part, shape] of groups) {
+      for (const [part, tone, shape] of groups) {
         ctx!.beginPath();
         path(shape);
-        if (part === 'ice') ctx!.fillStyle = mix(colours.off, colours.ice, weight.ice);
-        else ctx!.fillStyle = mix(colours.off, part === 'x' ? colours.off : colours.tints[part], part === 'x' ? 0 : weight[part]);
+        if (part === 'ice') ctx!.fillStyle = css(mix(colours.off, colours.ice, weight.ice));
+        else {
+          const base = part === 'x' ? colours.off : mix(colours.off, colours.tints[part], weight[part]);
+          ctx!.fillStyle = css(shiftRgb(base, (TONE_STEPS[tone] ?? 0) * SHADE));
+        }
         ctx!.fill();
         ctx!.stroke();
       }
@@ -227,6 +234,7 @@
       if (!frame && visible && geo) frame = requestAnimationFrame(tick);
     };
 
+
     /** The continent at a point on the canvas, or null for sea, space or land that is not a quiz country. */
     function partAt(x: number, y: number): GlobePart | null {
       if (!geo) return null;
@@ -236,7 +244,7 @@
       if (Math.hypot(dx, dy) > projection.scale()) return null;
       const at = projection.invert?.([x, y]);
       if (!at) return null;
-      for (const [part, shape] of groups) if (part !== 'x' && part !== 'ice' && geo.geoContains(shape, at)) return part;
+      for (const [part, , shape] of groups) if (part !== 'x' && part !== 'ice' && geo.geoContains(shape, at)) return part;
       return null;
     }
 
@@ -360,7 +368,11 @@
         fetch(globeUrl).then((r) => (r.ok ? (r.json() as Promise<Record<string, number[][][][]>>) : Promise.reject(new Error('Could not load the globe')))),
       ]);
       geo = module;
-      groups = Object.entries(data).map(([part, coordinates]) => [part as GlobePart | 'x' | 'ice', { type: 'MultiPolygon', coordinates }]);
+      // Keys are a colour group and a shade tone, e.g. 'af/2' (the ice has no tone).
+      groups = Object.entries(data).map(([key, coordinates]) => {
+        const [part, tone] = key.split('/');
+        return [part as GlobePart | 'x' | 'ice', Number(tone ?? 0), { type: 'MultiPolygon', coordinates }];
+      });
       // Grey land and ice first, so the coloured parts' borders sit on top.
       const under = (part: string) => (part === 'x' || part === 'ice' ? 0 : 1);
       groups.sort((a, b) => under(a[0]) - under(b[0]));

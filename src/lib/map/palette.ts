@@ -3,6 +3,7 @@
  * variables in src/app.css; both come from the quiz prototype.
  */
 import { COUNTRIES, COUNTRY_BY_ID } from '#lib/countries.ts';
+import { colorNeighbors, shiftHex, TONE_STEPS } from './tones.ts';
 
 export type ThemeName = 'light' | 'dark';
 
@@ -154,24 +155,8 @@ export function markDot(palette: MapPalette, mark: Mark): string {
 
 /* ---------- land tones ---------- */
 
-/** Lightness steps, as fractions of `landShade`; neighbors never share one. */
-const TONE_STEPS = [1, -1, 0.5, -0.5, 0, 0.75, -0.75];
-
-/**
- * Each country's tone: a greedy coloring of the neighbor graph, busiest
- * countries first, so bordering countries always differ.
- */
-const TONE_OF: readonly number[] = (() => {
-  const tones = new Array<number>(COUNTRIES.length).fill(-1);
-  const order = [...COUNTRIES].sort((a, b) => b.neighbors.length - a.neighbors.length || a.index - b.index);
-  for (const country of order) {
-    const taken = new Set(country.neighbors.map((id) => tones[COUNTRY_BY_ID.get(id)?.index ?? -1]));
-    let tone = 0;
-    while (taken.has(tone)) tone++;
-    tones[country.index] = Math.min(tone, TONE_STEPS.length - 1);
-  }
-  return tones;
-})();
+/** Each country's tone (see colorNeighbors). */
+const TONE_OF = colorNeighbors(COUNTRIES.map((c) => c.neighbors.flatMap((id) => COUNTRY_BY_ID.get(id)?.index ?? [])));
 
 export interface LandTone {
   color: string;
@@ -186,7 +171,7 @@ export function landTones(palette: MapPalette): LandTone[] {
   const key = `${palette.land} ${palette.landShade}`;
   let tones = toneCache.get(key);
   if (!tones) {
-    tones = TONE_STEPS.map((step) => ({ color: shiftLightness(palette.land, step * palette.landShade), indexes: [] as number[] }));
+    tones = TONE_STEPS.map((step) => ({ color: shiftHex(palette.land, step * palette.landShade), indexes: [] as number[] }));
     TONE_OF.forEach((tone, index) => {
       if (!ICE_SHEETS.includes(index)) tones![tone].indexes.push(index);
     });
@@ -199,26 +184,4 @@ export function landTones(palette: MapPalette): LandTone[] {
 export function landColor(palette: MapPalette, index: number): string {
   if (!palette.landShade || ICE_SHEETS.includes(index)) return palette.land;
   return landTones(palette)[TONE_OF[index]]?.color ?? palette.land;
-}
-
-/** Shift a hex color's OKLab lightness by `delta`, keeping its hue. */
-function shiftLightness(hex: string, delta: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  const r = lin((n >> 16) & 255), g = lin((n >> 8) & 255), b = lin(n & 255);
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  let L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
-  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  L = Math.min(1, Math.max(0, L + delta));
-  const l2 = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
-  const m2 = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
-  const s2 = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
-  const out = (v: number) => {
-    v = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
-    return Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0');
-  };
-  return '#' + out(4.0767416621 * l2 - 3.3077115913 * m2 + 0.2309699292 * s2) + out(-1.2684380046 * l2 + 2.6097574011 * m2 - 0.3413193965 * s2) + out(-0.0041960863 * l2 - 0.7034186147 * m2 + 1.707614701 * s2);
 }
