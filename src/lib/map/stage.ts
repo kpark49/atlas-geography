@@ -92,8 +92,11 @@ export class MapStage {
   private stars: StarData | null = null;
   private starsLoading: Promise<void> | null = null;
 
-  constructor(elements: StageElements, map: MapData, palette: MapPalette, callbacks: StageCallbacks) {
+  /** `view` is the view to start on. Starting on the globe draws nothing until setView('globe') has loaded it. */
+  constructor(elements: StageElements, map: MapData, palette: MapPalette, callbacks: StageCallbacks, view: ViewMode = 'map') {
     this.elements = elements;
+    this.mode = view;
+    if (view === 'globe') elements.mapCanvas.style.display = 'none';
     this.map = map;
     this.palette = palette;
     this.callbacks = callbacks;
@@ -116,6 +119,10 @@ export class MapStage {
     this.listen(motion, 'change', applyMotion);
     this.bindInput();
     this.resize();
+    // Mobile browsers can change the page's visible height (toolbars, in-app browsers) without a window resize event.
+    const observer = new ResizeObserver(() => this.resize());
+    observer.observe(elements.input);
+    this.cleanups.push(() => observer.disconnect());
   }
 
   /* ---------- setup ---------- */
@@ -249,10 +256,19 @@ export class MapStage {
 
   /* ---------- public API ---------- */
 
+  /**
+   * Match the drawing to the size the canvases really have on the page. The
+   * window's own size can differ from it on phones, which would stretch or
+   * squash the picture.
+   */
   resize(): void {
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = this.elements.input.clientWidth || window.innerWidth;
+    const height = this.elements.input.clientHeight || window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (width === this.width && height === this.height && dpr === this.dpr) return;
+    this.width = width;
+    this.height = height;
+    this.dpr = dpr;
     this.flat.resize(this.width, this.height, this.dpr);
     this.effects.resize(this.width, this.height, this.dpr);
     this.globe?.resize(this.width, this.height, this.dpr);
@@ -380,8 +396,9 @@ export class MapStage {
     this.syncHover();
   }
 
-  get view(): ViewMode {
-    return this.mode;
+  /** The view on screen, or null while the globe it starts on is still loading. */
+  get view(): ViewMode | null {
+    return this.mode === 'globe' && !this.globe ? null : this.mode;
   }
 
   /** Switch between the flat map and the globe. The globe code loads on first use. */
@@ -390,7 +407,6 @@ export class MapStage {
       this.globeLoading ??= import('./globe').then(async ({ createGlobe }) => {
         const globe = await createGlobe(this.elements.globeCanvas, this.palette);
         globe.resize(this.width, this.height, this.dpr);
-        globe.fitDistance();
         globe.setMarks(this.marks);
         globe.setQuiet(this.quiet);
         globe.setStars(this.starsOn ? this.stars : null);
@@ -681,7 +697,8 @@ export class MapStage {
     // Letters stay on screen, even where the map or globe runs past its edges (a phone's narrow width).
     const clampX = (x: number) => Math.max(14, Math.min(this.width - 14, x));
     const clampY = (y: number, top = 10) => Math.max(top, Math.min(this.height - 10, y));
-    if (this.mode === 'globe' && this.globe) {
+    if (this.mode === 'globe') {
+      if (!this.globe) return;
       const points = this.globe.compass();
       for (const direction of ['N', 'S', 'E', 'W'] as const) set(direction, clampX(points[direction].x), clampY(points[direction].y));
       return;

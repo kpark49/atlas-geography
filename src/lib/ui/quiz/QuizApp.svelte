@@ -188,8 +188,9 @@
 
   /** The free area for the map: below the header, clear of the options card. */
   function layout(): { area: Rect; avoid: Rect[] } {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    // The map's real size on the page; on phones the window's can differ.
+    const width = inputLayer.clientWidth;
+    const height = inputLayer.clientHeight;
     const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
     const y0 = Math.max(110, headerBottom + 24);
     let y1 = height - 110;
@@ -530,6 +531,17 @@
 
   /* ---------- start-up ---------- */
 
+  let panelsLoading: Promise<void> | null = null;
+
+  /** Load the island close-ups, once. The map works without them if that fails. */
+  function loadPanels(): Promise<void> {
+    panelsLoading ??= loadIslandPanels().then(
+      (loaded) => void (panels = loaded),
+      () => {},
+    );
+    return panelsLoading;
+  }
+
   onMount(() => {
     let cancelled = false;
     startTheme();
@@ -546,10 +558,8 @@
       panelsOpen = savedSettings.panelsOpen.length === 2 ? savedSettings.panelsOpen : [wide, wide];
       await tick();
       try {
-        const [map, islandPanels] = await Promise.all([
-          loadMapData(),
-          loadIslandPanels().catch(() => [] as IslandPanel[]),
-        ]);
+        // The island close-ups go with the flat map, so a globe-only phone never downloads them.
+        const [map] = await Promise.all([loadMapData(), view === 'map' ? loadPanels() : null]);
         if (cancelled) return;
         quizCountries = COUNTRIES.map((c) => ({
           index: c.index,
@@ -559,7 +569,6 @@
           playable: c.playable,
           area: map.countries[c.index].area,
         }));
-        panels = islandPanels;
         mapData = map;
         stage = new MapStage(
           { mapCanvas, globeCanvas, effectsCanvas, input: inputLayer, markers },
@@ -570,7 +579,11 @@
             onHover: (index) => (mapHover = index),
             layout,
           },
+          view,
         );
+        // The globe loads before anything shows, so the flat map never flashes up first.
+        if (view === 'globe') await switchView('globe');
+        if (cancelled) return;
         status = 'ready';
         if (import.meta.env.DEV) {
           // Development-only hook for checking clicks in the browser; stripped from production builds.
@@ -580,7 +593,6 @@
             round: () => round,
           };
         }
-        if (view === 'globe') await switchView('globe');
         restart();
         frameRegion();
       } catch (error) {
@@ -608,9 +620,11 @@
   });
 
   // Follow the view: a change in Settings, or the screen crossing the phone size.
-  // The flat map's sharper borders load the first time it is shown, never on a globe-only phone.
+  // The flat map's sharper borders and island close-ups load the first time it is shown, never on a globe-only phone.
   $effect(() => {
-    if (status === 'ready' && view === 'map' && mapData) loadMapDetail(mapData, () => stage?.detailLoaded());
+    if (status !== 'ready' || view !== 'map' || !mapData) return;
+    loadMapDetail(mapData, () => stage?.detailLoaded());
+    void loadPanels();
   });
 
   $effect(() => {

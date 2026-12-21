@@ -127,6 +127,8 @@ export class GlobeView {
 
   /** Pixels below the screen center (see VERTICAL_OFFSET); set on each resize. */
   private offset = VERTICAL_OFFSET;
+  /** Whether the player has zoomed, so resizing keeps their zoom. */
+  private zoomed = false;
   private width = 1;
   private height = 1;
   private longitude = -20;
@@ -368,10 +370,12 @@ export class GlobeView {
     this.camera.aspect = width / height;
     this.camera.setViewOffset(width, height, 0, -this.offset, width, height);
     this.camera.updateProjectionMatrix();
+    // Keep filling the free area as the screen changes, unless the player chose a zoom.
+    if (!this.zoomed) this.fitDistance();
   }
 
   /** Pick a camera distance so the globe fills the free area (below the header, above the bottom). */
-  fitDistance(): void {
+  private fitDistance(): void {
     const radius = Math.max(100, Math.min((this.height - 196) / 2, this.width * 0.43));
     this.distance = clamp(1 / Math.sin(Math.atan((radius * Math.tan(HALF_FOV)) / (this.height / 2))), MIN_DISTANCE, MAX_DISTANCE);
   }
@@ -388,6 +392,7 @@ export class GlobeView {
   }
 
   zoomBy(deltaY: number): void {
+    this.zoomed = true;
     this.distance = clamp(this.distance * Math.exp(deltaY * GLOBE_ZOOM_SENSITIVITY), MIN_DISTANCE, MAX_DISTANCE);
   }
 
@@ -403,6 +408,7 @@ export class GlobeView {
 
   /** Grow the globe's on-screen size by `factor` (a two-finger pinch). */
   scaleBy(factor: number): void {
+    this.zoomed = true;
     const radius = this.screenRadius() * factor;
     const distance = 1 / Math.sin(Math.atan((radius * Math.tan(HALF_FOV)) / (this.height / 2)));
     this.distance = clamp(distance, MIN_DISTANCE, MAX_DISTANCE);
