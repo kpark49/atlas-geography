@@ -11,6 +11,11 @@ export const ANDES: readonly LonLat[] = [
   [-67.4, -21], [-67.6, -24], [-68.4, -27], [-69.7, -30], [-70, -33], [-70.6, -36], [-71.2, -39], [-71.7, -42], [-72.1, -45], [-72.9, -48], [-72.9, -50.8],
 ];
 
+/** Down the middle of Chile, north to south: the spine of the chili pepper. */
+export const CHILE: readonly LonLat[] = [
+  [-69.4, -18.2], [-69.2, -22], [-69.7, -26], [-70.6, -30], [-71.1, -33.5], [-71.9, -37], [-72.6, -41], [-73, -45], [-73.4, -49], [-72.4, -52], [-70, -54.3],
+];
+
 /** Around the Amazon rainforest. */
 export const AMAZON: readonly LonLat[] = [
   [-76.5, 1], [-73, 3], [-70, 3.5], [-66, 4.5], [-62, 5], [-58, 4.8], [-54.5, 3.8], [-52, 2.6], [-50.8, 0.6], [-48.5, -1.6], [-46.8, -3.5], [-48, -7],
@@ -27,7 +32,8 @@ export const PLACES = {
   equator: [-58, 0],
   frenchGuiana: [-53.1, 4],
   machuPicchu: [-72.55, -13.16],
-  chileTop: [-69.6, -17.6],
+  /** Where Panama meets Colombia. */
+  panamaBorder: [-77.4, 8],
 } as const satisfies Record<string, LonLat>;
 
 export type PlaceName = keyof typeof PLACES;

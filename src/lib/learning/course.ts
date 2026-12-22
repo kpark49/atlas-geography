@@ -247,10 +247,10 @@ export function firstCheckHit(p: LearnProgress, id: string, hits: number, now: n
 
 /**
  * Grade a region's final check. Passing completes the region and makes every
- * country found solid; misses go back to weak either way.
+ * country found solid; misses go back to weak either way. A written lesson's
+ * assessment decides for itself whether it was `passed`.
  */
-export function gradeFinal(p: LearnProgress, region: LearnRegion, missed: readonly string[], now: number, random = Math.random): boolean {
-  const passed = region.countries.length - missed.length >= passMark(region.countries.length);
+export function gradeFinal(p: LearnProgress, region: LearnRegion, missed: readonly string[], now: number, random = Math.random, passed = region.countries.length - missed.length >= passMark(region.countries.length)): boolean {
   for (const id of region.countries) {
     const r = record(p, id, now);
     r.seen = now;
@@ -260,6 +260,14 @@ export function gradeFinal(p: LearnProgress, region: LearnRegion, missed: readon
   }
   if (passed) Object.assign(regionRecord(p, region.id), { done: true, offered: true });
   return passed;
+}
+
+/** When a region is next worth reviewing: as its first country goes stale, or tomorrow while any is still shaky. */
+export function reviewDate(p: LearnProgress, ids: readonly string[], now: number): number {
+  return Math.min(...ids.map((id) => {
+    const r = p.countries[id];
+    return r?.level === 3 ? r.seen + staleAfter(r) : now + DAY;
+  }));
 }
 
 /** Up to 12 countries for a review: the longest-unseen stale ones first, then the weakest. */

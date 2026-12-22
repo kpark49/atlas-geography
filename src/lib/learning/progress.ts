@@ -30,6 +30,8 @@ export interface RegionRecord {
   offered: boolean;
   /** Lessons finished, in a region with a written script (scripts.ts). */
   lesson: number;
+  /** First answers in the initial assessment, by country, before any teaching. */
+  before?: Record<string, boolean>;
 }
 
 export interface LearnProgress {
@@ -90,7 +92,18 @@ export const learnProgressSchema: Schema<LearnProgress> = {
     regions: Object.fromEntries(
       Object.entries(isObject(p.regions) ? p.regions : {})
         .filter(([, r]) => isObject(r))
-        .map(([id, r]) => [id, { tested: r.tested === true, done: r.done === true, offered: r.offered === true, lesson: Math.max(0, Math.round(count(r.lesson))) }]),
+        .map(([id, r]) => [id, { tested: r.tested === true, done: r.done === true, offered: r.offered === true, lesson: Math.max(0, Math.round(count(r.lesson))), ...(isObject(r.before) ? { before: Object.fromEntries(Object.entries(r.before).map(([country, known]) => [country, known === true])) } : {}) }]),
     ),
   }),
+};
+
+export interface LearnSettings {
+  /** Lessons are read aloud. */
+  sound: boolean;
+}
+
+export const learnSettingsSchema: Schema<LearnSettings> = {
+  key: 'learn-settings',
+  version: 1,
+  defaults: () => ({ sound: true }),
 };

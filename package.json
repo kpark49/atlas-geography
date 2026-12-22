@@ -12,7 +12,8 @@
     "test": "vitest run",
     "build:map": "node scripts/build-map-data.ts",
     "build:stars": "node scripts/build-stars.ts",
-    "record:names": "node scripts/record-names.ts"
+    "record:names": "node scripts/record-names.ts",
+    "record:narration": "node scripts/record-narration.ts"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",
