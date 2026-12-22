@@ -42,7 +42,7 @@ export function record(p: LearnProgress, id: string, now = Date.now()): CountryR
 }
 
 export function regionRecord(p: LearnProgress, id: string): RegionRecord {
-  return (p.regions[id] ??= { tested: false, done: false, offered: false });
+  return (p.regions[id] ??= { tested: false, done: false, offered: false, lesson: 0 });
 }
 
 export const levelOf = (p: LearnProgress, id: string): Level => p.countries[id]?.level ?? 0;

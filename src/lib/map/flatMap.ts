@@ -19,7 +19,7 @@ export interface FlatMapDrawState {
   marks: ReadonlyMap<number, Mark>;
   hover: number | null;
   palette: MapPalette;
-  /** Lines drawn over the countries (Learn's region and continent outlines). */
+  /** Lines and shapes drawn over the countries (Learn's outlines and lesson drawings). */
   overlays?: readonly MapOverlay[];
   /** Text placed on the map, kept clear of each other. */
   labels?: readonly MapLabel[];
@@ -34,9 +34,12 @@ const FADED_OPACITY = 0.25;
 
 export interface MapOverlay {
   path: Path2D;
-  color: string;
+  /** Fills the shape, under its line. */
+  fill?: string;
+  /** The line's color; none is drawn without one. */
+  color?: string;
   /** Line width in screen pixels. */
-  width: number;
+  width?: number;
   alpha?: number;
 }
 
@@ -472,8 +475,13 @@ export class FlatMapView {
       c.lineCap = 'round';
       for (const overlay of overlays) {
         c.globalAlpha = overlay.alpha ?? 1;
+        if (overlay.fill) {
+          c.fillStyle = overlay.fill;
+          c.fill(overlay.path, 'evenodd');
+        }
+        if (!overlay.color) continue;
         c.strokeStyle = overlay.color;
-        c.lineWidth = overlay.width / k;
+        c.lineWidth = (overlay.width ?? 1) / k;
         c.stroke(overlay.path);
       }
       c.restore();

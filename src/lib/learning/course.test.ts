@@ -62,7 +62,7 @@ describe('suggesting a region', () => {
 
   it('grows outward from a finished region', () => {
     const p = emptyProgress();
-    p.regions['south-america'] = { tested: true, done: true, offered: true };
+    p.regions['south-america'] = { tested: true, done: true, offered: true, lesson: 0 };
     expect(suggestRegion(p, near)?.id).toBe('north-central-america');
   });
 
@@ -72,7 +72,7 @@ describe('suggesting a region', () => {
 
   it('has nothing to suggest once every region is done', () => {
     const p = emptyProgress();
-    for (const r of REGIONS) p.regions[r.id] = { tested: true, done: true, offered: true };
+    for (const r of REGIONS) p.regions[r.id] = { tested: true, done: true, offered: true, lesson: 0 };
     expect(suggestRegion(p, near)).toBeNull();
   });
 });
@@ -194,8 +194,8 @@ describe('teaching text', () => {
 describe('revisiting finished regions', () => {
   it('draws on the finished regions of the same continent only', () => {
     const p = emptyProgress();
-    p.regions['north-africa'] = { tested: true, done: true, offered: true };
-    p.regions['south-america'] = { tested: true, done: true, offered: true };
+    p.regions['north-africa'] = { tested: true, done: true, offered: true, lesson: 0 };
+    p.regions['south-america'] = { tested: true, done: true, offered: true, lesson: 0 };
     const pool = finishedAround(p, region('east-africa'));
     expect(pool).toEqual([...region('north-africa').countries]);
     expect(finishedAround(p, region('north-africa'))).toEqual([]);

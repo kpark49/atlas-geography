@@ -9,6 +9,9 @@
    * (see #lib/learning/course.ts), then a final check that completes the region
    * and moves on to the next. Every few questions, one comes from a region of
    * the continent already finished, so it isn't forgotten.
+   *
+   * A region with a written script (#lib/learning/scripts.ts) is first taught by
+   * that: pairs of countries, each followed by a quiz, then the final check.
    */
   import { onMount, tick, untrack } from 'svelte';
   import { COUNTRIES, COUNTRY_BY_ID } from '#lib/countries.ts';
@@ -46,6 +49,8 @@
   import { emptyProgress, learnProgressSchema, type LearnProgress } from '#lib/learning/progress.ts';
   import { CONTINENT_NAMES, CONTINENT_ORDER, LABEL_NUDGE, type LearnContinent, type LearnRegion } from '#lib/learning/regions.ts';
   import { bordersText, cueFor, labelOf, listOf, nameOf, pairNote } from '#lib/learning/teaching.ts';
+  import { buildScene, type Scene } from '#lib/learning/scenes.ts';
+  import { MAX_RETRIES, SCRIPTS, quizFor, requeue, type SceneName, type ScriptQuestion } from '#lib/learning/scripts.ts';
   import type { RippleAnchor } from '#lib/map/effects.ts';
   import type { MapLabel, MapOverlay, Rect } from '#lib/map/flatMap.ts';
   import { loadMapData, loadMapDetail, type MapData } from '#lib/map/mapData.ts';
@@ -272,23 +277,75 @@
       // The region's own edge, crisp against the quiet land around it.
       list.push({ path: learnMap.regions.get(scope.region.id)!, color: palette.coast, width: 0.8 });
     }
+    const now = performance.now();
+    for (const s of scenes) {
+      const alpha = sceneAlpha(s, now);
+      if (alpha > 0) for (const overlay of s.scene.overlays) list.push({ ...overlay, alpha: (overlay.alpha ?? 1) * alpha });
+    }
     stage.setOverlays(list);
   }
 
   /** Name these countries on the map. */
-  function label(ids: readonly string[]): void {
-    stage?.setLabels(
-      ids.map((id) => {
+  function label(ids: readonly string[], more: readonly MapLabel[] = []): void {
+    stage?.setLabels([
+      ...ids.map((id) => {
         const [x, y] = map.countries[indexOf(id)].label;
         const [dx, dy] = LABEL_NUDGE[id] ?? [0, 0];
         return { x, y, text: labelOf(id), dx, dy };
       }),
-    );
+      ...more,
+    ]);
+  }
+
+  /* Drawings over the map in a written lesson. They fade in, and some fade out again by themselves. */
+
+  const SCENE_FADE = 450;
+  let scenes: { name: SceneName; scene: Scene; start: number }[] = [];
+  let sceneFrame = 0;
+  let sceneTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function sceneAlpha({ scene, start }: (typeof scenes)[number], now: number): number {
+    const age = now - start;
+    const left = scene.hold === undefined ? Infinity : scene.hold - age;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return left > 0 ? 1 : 0;
+    return Math.max(0, Math.min(1, age / SCENE_FADE, left / SCENE_FADE));
+  }
+
+  const makeScene = (name: SceneName) =>
+    buildScene(name, learnMap, theme, palette, (id) => (map.levels[1] ?? map.levels[0]).fills[indexOf(id)], (id) => learnMap.focus[indexOf(id)]!);
+
+  function showScene(name: SceneName): Scene {
+    const scene = makeScene(name);
+    scenes.push({ name, scene, start: performance.now() });
+    runScenes();
+    return scene;
+  }
+
+  /** Redraw while a drawing is fading, and wake up again when one is due to fade out. */
+  function runScenes(): void {
+    cancelAnimationFrame(sceneFrame);
+    if (sceneTimer) clearTimeout(sceneTimer);
+    drawOverlays();
+    const now = performance.now();
+    const ends = scenes.flatMap((s) => (s.scene.hold === undefined ? [] : [s.start + s.scene.hold]));
+    const fading = scenes.some((s) => now - s.start < SCENE_FADE) || ends.some((end) => now > end - SCENE_FADE && now < end);
+    if (fading) sceneFrame = requestAnimationFrame(runScenes);
+    else {
+      const wait = Math.min(...ends.filter((end) => end > now).map((end) => end - SCENE_FADE - now));
+      if (Number.isFinite(wait)) sceneTimer = setTimeout(runScenes, wait + 10);
+    }
+  }
+
+  function clearScenes(): void {
+    cancelAnimationFrame(sceneFrame);
+    if (sceneTimer) clearTimeout(sceneTimer);
+    scenes = [];
   }
 
   /** Clear the question: no clicks, plain colors, no names. */
   function wipe(): void {
     stopTimer();
+    clearScenes();
     onCountry = null;
     answering = false;
     typed = '';
@@ -369,7 +426,11 @@
     save();
     paint();
     whole();
-    if (!regionRecord(progress, regionId).tested && !isStarted(progress, region)) welcome();
+    const script = SCRIPTS[regionId];
+    const untouched = !regionRecord(progress, regionId).tested && !isStarted(progress, region);
+    if (untouched && script) greet();
+    else if (untouched) welcome();
+    else if (scriptLeft(region)) next();
     else if (order.some((id) => isStale(progress, id, Date.now()))) returning();
     else next();
   }
@@ -405,7 +466,9 @@
     say(
       `Learn · ${lesson!.name}`,
       'Let’s see what you know',
-      `A quick check of all ${lesson!.order.length} countries, then lessons built around the ones you miss. A guess is fine, because a miss is where learning starts. Press <b>No idea</b> if you have none.`,
+      SCRIPTS[lesson!.region!.id]
+        ? 'Click the ones you know. Not sure? Press <b>No idea</b>.'
+        : `A quick check of all ${lesson!.order.length} countries, then lessons built around the ones you miss. A guess is fine, because a miss is where learning starts. Press <b>No idea</b> if you have none.`,
     );
     buttons = [
       { label: 'Start the check', run: startFirstCheck, primary: true },
@@ -469,7 +532,11 @@
       `You knew ${hits} of ${queue.length}`,
       hits === queue.length
         ? 'Excellent. Next you’ll practise naming them from their shapes.'
-        : 'Lessons start with the big anchor countries and move from neighbor to neighbor.',
+        : SCRIPTS[lesson!.region!.id]
+          ? hits
+            ? 'We’ll skip the introductions for those, and still quiz you on them.'
+            : 'We’ll take them two at a time.'
+          : 'Lessons start with the big anchor countries and move from neighbor to neighbor.',
     );
     buttons = [{ label: 'Start learning', run: next, primary: true }];
   }
@@ -480,10 +547,12 @@
 
   function next(): void {
     check = null;
+    asking = null;
     const region = lesson!.region;
     const r = region ? regionRecord(progress, region.id) : null;
     scopeLesson();
-    if (r && !r.done && !r.offered && allSolid()) return offerFinal();
+    if (region && scriptLeft(region)) return startScriptLesson();
+    if (r && !r.done && !r.offered && (SCRIPTS[region!.id] || allSolid())) return offerFinal();
     wipe();
     const now = Date.now();
     // Every few questions, one from a finished region of the continent, so it stays learned.
@@ -538,6 +607,7 @@
 
   /** Mark an answer to a practice question and show what it was. */
   function settle(id: string, right: boolean, picked: string | null, helped: boolean, typedAnswer = false): void {
+    if (asking) return settleScripted(asking, right, picked, helped, typedAnswer);
     onCountry = null;
     answering = false;
     mixedNote = false;
@@ -658,6 +728,169 @@
   }
   let submitTyped: () => void = () => {};
 
+  /* 2b. Written lessons (scripts.ts). */
+
+  /** The scripted question on screen. Clicks straight after meeting a country are only a warm-up, so they aren't `counted`. */
+  let asking: { question: ScriptQuestion; counted: boolean } | null = null;
+  /** What is left of the current lesson: introductions, warm-up clicks, then its quiz. */
+  let steps: (() => void)[] = [];
+  let quiz: { queue: ScriptQuestion[]; misses: Map<string, number> } = { queue: [], misses: new Map() };
+
+  const scriptLeft = (region: LearnRegion) => {
+    const r = progress.regions[region.id];
+    return !!SCRIPTS[region.id] && !r?.done && (r?.lesson ?? 0) < SCRIPTS[region.id].lessons.length;
+  };
+  const script = () => SCRIPTS[lesson!.region!.id];
+  const scriptLesson = () => regionRecord(progress, lesson!.region!.id).lesson;
+
+  /** "Lesson 2 of 6"; the closing mix has no new countries, so it isn't numbered. */
+  function lessonTag(): string {
+    const { lessons } = script();
+    return lessons[scriptLesson()].meet.length ? `Lesson ${scriptLesson() + 1} of ${lessons.filter((l) => l.meet.length).length}` : 'Last mix';
+  }
+
+  /** A first-ever lesson opens with a welcome. */
+  function greet(): void {
+    if (COURSE_COUNTRIES.some((id) => levelOf(progress, id) > 0)) return introduce();
+    wipe();
+    whole();
+    say('Learn', script().welcome.title, script().welcome.text);
+    buttons = [{ label: 'Start', run: introduce, primary: true }];
+  }
+
+  /** The region at a glance, one line at a time, each with its drawing. */
+  function introduce(): void {
+    wipe();
+    whole();
+    paint(Object.fromEntries(lesson!.order.map((id) => [id, 'target' as Mark])));
+    const { intro } = script();
+    say('Learn', lesson!.name);
+    buttons = [{ label: 'Skip intro', run: welcome }];
+    const line = (at: number) => {
+      const { text, scene } = intro[at];
+      note([head.text, text].filter(Boolean).join(' '));
+      if (scene) {
+        showScene(scene);
+        label([], scenes.flatMap((s) => s.scene.labels));
+      }
+      if (at + 1 < intro.length) later(() => line(at + 1), 2600);
+      else buttons = [{ label: 'Continue', run: welcome, primary: true }];
+    };
+    line(0);
+  }
+
+  /** Begin, or come back to, the current lesson. Countries already known skip their introduction. */
+  function startScriptLesson(): void {
+    const current = script().lessons[scriptLesson()];
+    const fresh = current.meet.filter((id) => levelOf(progress, id) === 0);
+    const { aside } = current;
+    steps = [
+      ...fresh.flatMap((id) => [() => meetScripted(id), () => ask({ id, kind: 'click' }, false)]),
+      ...(aside ? [() => sayAside(aside)] : []),
+      () => {
+        quiz = { queue: quizFor(current, fresh.at(-1) ?? null), misses: new Map() };
+        quizNext();
+      },
+    ];
+    step();
+  }
+  const step = () => steps.shift()?.();
+
+  function meetScripted(id: string): void {
+    wipe();
+    paint({ [id]: 'target' });
+    const name = script().scenes[id];
+    const scene = name ? showScene(name) : null;
+    if (scene?.frame) fly(union([boxOf(scope.ids), scene.frame]), 0.95);
+    else whole();
+    label([id], scene?.labels);
+    say(`${lessonTag()} · New country`, nameOf(id), cueFor(id, geo));
+    buttons = [
+      {
+        label: 'Got it',
+        run: () => {
+          meet(progress, id, Date.now());
+          save();
+          step();
+        },
+        primary: true,
+      },
+    ];
+  }
+
+  function sayAside({ title, text, scene }: { title: string; text: string; scene?: SceneName }): void {
+    wipe();
+    whole();
+    if (scene) label([], showScene(scene).labels);
+    say(lessonTag(), title, text);
+    buttons = [{ label: 'Got it', run: step, primary: true }];
+  }
+
+  function quizNext(): void {
+    const question = quiz.queue.shift();
+    if (question) return ask(question, true);
+    regionRecord(progress, lesson!.region!.id).lesson++;
+    save();
+    next();
+  }
+
+  function ask(question: ScriptQuestion, counted: boolean): void {
+    wipe();
+    asking = { question, counted };
+    progress.last = question.id;
+    if (question.kind === 'click') findIt(question.id);
+    else if (question.kind === 'type') typeIt(question.id);
+    else chooseName(question.id);
+    head = { ...head, kicker: counted ? `${lessonTag()} · Quiz` : lessonTag() };
+  }
+
+  /** Easier than typing: pick the highlighted country's name from three. */
+  function chooseName(id: string): void {
+    whole();
+    paint({ [id]: 'target' });
+    const met = shuffle(scope.ids.filter((x) => x !== id && levelOf(progress, x) > 0));
+    const beside = geo.neighbors(id);
+    // Neighbors first: they are the ones worth telling apart.
+    met.sort((a, b) => Number(beside.includes(b)) - Number(beside.includes(a)));
+    say('', 'Which country is this?');
+    buttons = shuffle([id, ...met.slice(0, 2)]).map((x) => ({ label: nameOf(x), run: () => settle(id, x === id, x, false) }));
+  }
+
+  /** Score a scripted answer. A miss shows the country, has it clicked, and brings it back two questions later. */
+  function settleScripted({ question, counted }: NonNullable<typeof asking>, right: boolean, picked: string | null, helped: boolean, typedAnswer: boolean): void {
+    const { id } = question;
+    asking = null;
+    onCountry = null;
+    answering = false;
+    buttons = [];
+    if (counted) markAnswer(progress, id, { right, picked, helped, typed: typedAnswer }, Date.now());
+    save();
+    whole();
+    const advance = counted ? quizNext : step;
+    if (right) {
+      paint({ [id]: 'correct' });
+      label([id]);
+      say(head.kicker, `Yes, ${nameOf(id)}`);
+      later(advance, 1000);
+      return;
+    }
+    if (counted) {
+      const misses = (quiz.misses.get(id) ?? 0) + 1;
+      quiz.misses.set(id, misses);
+      if (misses <= MAX_RETRIES) quiz.queue = requeue(quiz.queue, question, scope.ids.filter((x) => levelOf(progress, x) > 0));
+    }
+    const other = picked && scope.ids.includes(picked) ? picked : null;
+    paint(other ? { [id]: 'correct', [other]: 'wrong' } : { [id]: 'correct' }, [id]);
+    label(other ? [id, other] : [id]);
+    say(picked ? `Not quite · that’s ${nameOf(picked)}` : 'Here it is', `Click ${nameOf(id)}`, script().reminders[id] ?? cueFor(id, geo));
+    onCountry = (clicked, anchor) => {
+      if (clicked !== id) return;
+      onCountry = null;
+      ripple(anchor, true);
+      later(advance, 500);
+    };
+  }
+
   /* 3. Finishing a region. */
 
   function offerFinal(): void {
@@ -666,7 +899,8 @@
     regionRecord(progress, lesson!.region!.id).offered = true;
     save();
     const { order, pass, name } = lesson!;
-    say('Ready to finish', `All ${order.length} are strong`, `Take the final check to complete ${name}: find ${pass} of the ${order.length} to pass.`);
+    if (SCRIPTS[lesson!.region!.id]) say('Final check', `Find all ${order.length}`, `Nothing stays filled in. Find ${pass} to complete ${name}.`);
+    else say('Ready to finish', `All ${order.length} are strong`, `Take the final check to complete ${name}: find ${pass} of the ${order.length} to pass.`);
     buttons = [
       { label: 'Take the final check', run: startFinal, primary: true },
       { label: 'Keep practicing', run: next },
@@ -783,7 +1017,11 @@
     const colors = palette;
     if (status !== 'ready' || !stage) return;
     stage.setPalette(colors);
-    untrack(drawOverlays);
+    untrack(() => {
+      // Drawings carry their theme's colors, so remake them in place.
+      scenes = scenes.map((s) => ({ ...s, scene: makeScene(s.name) }));
+      drawOverlays();
+    });
   });
 
   /* ---------- start-up ---------- */
@@ -791,6 +1029,11 @@
   function handlePick(index: number | null, anchor: RippleAnchor): void {
     const id = index === null ? null : COUNTRIES[index].id;
     if (mode === 'hub') return hubClick(id && inCourse.has(id) ? id : null);
+    // The map data draws French Guiana as part of France: a click there is no wrong answer.
+    if (id === 'FRA' && scope.ids.includes('SUR')) {
+      if (asking) note('That’s French Guiana, part of France. Try again.');
+      return;
+    }
     if (id && inCourse.has(id) && onCountry) onCountry(id, anchor);
   }
 
@@ -846,6 +1089,7 @@
       cancelled = true;
       window.removeEventListener('resize', onResize);
       stopTimer();
+      clearScenes();
       stage?.destroy();
     };
   });

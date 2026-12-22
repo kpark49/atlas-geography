@@ -16,7 +16,7 @@ export interface LearnRegion {
 }
 
 export const REGIONS: readonly LearnRegion[] = [
-  { id: 'south-america', name: 'South America', continent: 'S. America', countries: ['BRA', 'ARG', 'CHL', 'URY', 'PRY', 'BOL', 'PER', 'ECU', 'COL', 'VEN', 'GUY', 'SUR'] },
+  { id: 'south-america', name: 'South America', continent: 'S. America', countries: ['BRA', 'ARG', 'PRY', 'URY', 'CHL', 'BOL', 'PER', 'ECU', 'COL', 'VEN', 'GUY', 'SUR'] },
   { id: 'north-central-america', name: 'North & Central America', continent: 'N. America', countries: ['CAN', 'USA', 'MEX', 'GTM', 'BLZ', 'HND', 'SLV', 'NIC', 'CRI', 'PAN'] },
   { id: 'caribbean', name: 'Caribbean', continent: 'N. America', countries: ['CUB', 'JAM', 'HTI', 'DOM', 'BHS', 'TTO', 'BRB', 'LCA', 'VCT', 'GRD', 'ATG', 'DMA', 'KNA'] },
   { id: 'western-europe', name: 'Western Europe', continent: 'Europe', countries: ['GBR', 'IRL', 'FRA', 'BEL', 'NLD', 'LUX', 'DEU', 'CHE', 'AUT', 'LIE', 'MCO'] },

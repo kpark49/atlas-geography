@@ -28,6 +28,8 @@ export interface RegionRecord {
   done: boolean;
   /** The final check was offered once all its countries turned solid. */
   offered: boolean;
+  /** Lessons finished, in a region with a written script (scripts.ts). */
+  lesson: number;
 }
 
 export interface LearnProgress {
@@ -88,7 +90,7 @@ export const learnProgressSchema: Schema<LearnProgress> = {
     regions: Object.fromEntries(
       Object.entries(isObject(p.regions) ? p.regions : {})
         .filter(([, r]) => isObject(r))
-        .map(([id, r]) => [id, { tested: r.tested === true, done: r.done === true, offered: r.offered === true }]),
+        .map(([id, r]) => [id, { tested: r.tested === true, done: r.done === true, offered: r.offered === true, lesson: Math.max(0, Math.round(count(r.lesson))) }]),
     ),
   }),
 };

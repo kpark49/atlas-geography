@@ -30,6 +30,7 @@ import {
 import { Delaunay } from 'd3-delaunay';
 import type { Feature, MultiLineString, Polygon, MultiPolygon, Position } from 'geojson';
 import { COUNTRY_FACTS, MERGES } from './country-table.ts';
+import { AMAZON, ANDES, EQUATOR, PLACES } from '../src/lib/learning/landmarks.ts';
 import { FOCUS_BOX, FOCUS_WHOLE, REGIONS } from '../src/lib/learning/regions.ts';
 import { colorNeighbors } from '../src/lib/map/tones.ts';
 
@@ -618,6 +619,7 @@ function buildLearnMap(
   const continents = [...new Set(REGIONS.map((r) => r.continent))];
   return {
     focus,
+    landmarks: buildLandmarks(projection),
     regions: Object.fromEntries(REGIONS.map((r) => [r.id, around((g) => regionOf.get(idOf(g) ?? '') === r.id)])),
     continents: Object.fromEntries(continents.map((c) => [c, around((g) => continentOf.get(idOf(g) ?? '') === c)])),
     regionBorders: Object.fromEntries(
@@ -630,6 +632,50 @@ function buildLearnMap(
         }),
       ]),
     ),
+  };
+}
+
+/** The places in landmarks.ts, projected: the Andes as a row of small peaks, each with a lit and a shaded face. */
+function buildLandmarks(projection: GeoProjection) {
+  type Point = [number, number];
+  const at = (place: readonly [number, number]): Point => projection([place[0], place[1]])!;
+  const text = ([x, y]: Point) => `${round(x, 2)},${round(y, 2)}`;
+
+  // Walk the crest in equal steps, setting peaks alternately left and right of it with varied heights.
+  const STEP = 2.5;
+  const crest = ANDES.map(at);
+  const peaks: { x: number; y: number; height: number }[] = [];
+  let ahead = 0;
+  for (let i = 1; i < crest.length; i++) {
+    const [ax, ay] = crest[i - 1];
+    const [bx, by] = crest[i];
+    const length = Math.hypot(bx - ax, by - ay);
+    for (; ahead < length; ahead += STEP) {
+      const t = ahead / length;
+      const n = peaks.length;
+      peaks.push({ x: ax + (bx - ax) * t + [-1.5, 1.3, 0][n % 3], y: ay + (by - ay) * t, height: [5, 3.8, 5.8, 4.3][n % 4] });
+    }
+    ahead -= length;
+  }
+  // North to south, so nearer peaks stand in front.
+  peaks.sort((a, b) => a.y - b.y);
+  const face = ({ x, y, height }: (typeof peaks)[number], side: -1 | 1) =>
+    `M${text([x, y - height / 2])}L${text([x + side * height * 0.55, y + height / 2])}L${text([x + height * 0.1, y + height / 2])}Z`;
+
+  // A smooth closed curve through the rainforest's points (quadratics between midpoints).
+  const ring = AMAZON.map(at);
+  const middle = (i: number): Point => {
+    const [a, b] = [ring[i % ring.length], ring[(i + 1) % ring.length]];
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  };
+  const amazon = `M${text(middle(0))}${ring.map((_, i) => `Q${text(ring[(i + 1) % ring.length])} ${text(middle(i + 1))}`).join('')}Z`;
+
+  return {
+    // One entry per peak, so each can cover the one behind it.
+    andes: peaks.map((peak) => ({ lit: face(peak, -1), shade: face(peak, 1) })),
+    amazon,
+    equator: `M${EQUATOR.map((p) => text(at(p))).join('L')}`,
+    places: Object.fromEntries(Object.entries(PLACES).map(([name, place]) => [name, at(place).map((v) => round(v, 2))])),
   };
 }
 
