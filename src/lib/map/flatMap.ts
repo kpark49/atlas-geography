@@ -41,6 +41,10 @@ export interface MapOverlay {
   /** Line width in screen pixels. */
   width?: number;
   alpha?: number;
+  /** Dash pattern for the line, in map units. */
+  dash?: readonly number[];
+  /** Draw only inside this shape. */
+  clip?: Path2D;
 }
 
 export interface MapLabel {
@@ -53,6 +57,9 @@ export interface MapLabel {
   dy?: number;
   /** Small sky-blue capitals (a signpost such as "Up next") instead of a country name. */
   accent?: boolean;
+  /** Letter height in map units: a word drawn large in the title font, growing with the map (Learn's memory words). */
+  size?: number;
+  alpha?: number;
 }
 
 /** A smooth move to a new view: zoom eases in log space, the middle moves in map units. */
@@ -118,6 +125,7 @@ export class FlatMapView {
   /** Fonts for map labels, from the page's CSS. */
   labelFont = '500 12px sans-serif';
   monoFont = 'monospace';
+  titleFont = 'serif';
   /** Stars around the framed map (dark mode in the quiz), and their sky painted at the current size. */
   private stars: StarData | null = null;
   private sky: HTMLCanvasElement | null = null;
@@ -133,6 +141,11 @@ export class FlatMapView {
 
   get scale(): number {
     return this.baseScale * this.zoom;
+  }
+
+  /** Whether a flyTo is still under way. */
+  get flying(): boolean {
+    return this.flight !== null;
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -474,15 +487,20 @@ export class FlatMapView {
       c.lineJoin = 'round';
       c.lineCap = 'round';
       for (const overlay of overlays) {
+        c.save();
         c.globalAlpha = overlay.alpha ?? 1;
+        if (overlay.clip) c.clip(overlay.clip, 'evenodd');
         if (overlay.fill) {
           c.fillStyle = overlay.fill;
           c.fill(overlay.path, 'evenodd');
         }
-        if (!overlay.color) continue;
-        c.strokeStyle = overlay.color;
-        c.lineWidth = (overlay.width ?? 1) / k;
-        c.stroke(overlay.path);
+        if (overlay.color) {
+          c.strokeStyle = overlay.color;
+          c.lineWidth = (overlay.width ?? 1) / k;
+          if (overlay.dash) c.setLineDash([...overlay.dash]);
+          c.stroke(overlay.path);
+        }
+        c.restore();
       }
       c.restore();
     }
@@ -497,7 +515,9 @@ export class FlatMapView {
     c.textBaseline = 'middle';
     c.lineJoin = 'round';
     const placed: { x: number; y: number; w: number }[] = [];
+    for (const label of labels) if (label.size) this.drawWord(label, label.size * this.scale, palette);
     const items = labels
+      .filter((label) => !label.size)
       .map((label) => {
         const [x, y] = this.toScreen(label.x, label.y);
         c.font = label.accent ? `500 11px ${this.monoFont}` : this.labelFont;
@@ -506,6 +526,7 @@ export class FlatMapView {
       })
       .sort((a, b) => a.y - b.y);
     for (const item of items) {
+      c.globalAlpha = item.label.alpha ?? 1;
       for (let j = 0; j < placed.length; j++) {
         const other = placed[j];
         if (Math.abs(item.x - other.x) < (item.w + other.w) / 2 && Math.abs(item.y - other.y) < 14) {
@@ -529,6 +550,21 @@ export class FlatMapView {
       c.fillStyle = palette.ink;
       c.fillText(item.text, item.x, item.y);
     }
+    c.globalAlpha = 1;
+  }
+
+  /** One large word, `height` screen pixels tall. */
+  private drawWord(label: MapLabel, height: number, palette: MapPalette): void {
+    const c = this.context;
+    const [x, y] = this.toScreen(label.x, label.y);
+    c.globalAlpha = label.alpha ?? 1;
+    c.font = `600 ${Math.max(11, height)}px ${this.titleFont}`;
+    c.strokeStyle = palette.land;
+    c.lineWidth = Math.max(3, height * 0.12);
+    c.strokeText(label.text, x, y);
+    c.fillStyle = palette.ink;
+    c.fillText(label.text, x, y);
+    c.globalAlpha = 1;
   }
 
   /* ---------- picking ---------- */

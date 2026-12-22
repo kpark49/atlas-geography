@@ -7,8 +7,23 @@ import learnMapUrl from '#data/generated/learn-map.json?url';
 import type { PlaceName } from './landmarks.ts';
 import type { Rect } from '#lib/map/flatMap.ts';
 
+type Point = [number, number];
+
+interface Landmarks<Shape> {
+  /** The Andes as small peaks, for when the 3D view can't run. */
+  andes: { lit: Shape; shade: Shape }[];
+  /** The line of the Andes, north to south. */
+  crest: Point[];
+  /** Down the middle of Chile, north to south. */
+  chile: Point[];
+  amazon: Shape;
+  equator: Shape;
+  places: Record<PlaceName, Point>;
+}
+
 interface LearnMapFile {
-  landmarks: { andes: { lit: string; shade: string }[]; amazon: string; equator: string; places: Record<PlaceName, [number, number]> };
+  landmarks: Landmarks<string>;
+  frenchGuiana: string;
   focus: ([number, number, number, number] | null)[];
   regions: Record<string, string>;
   continents: Record<string, string>;
@@ -21,7 +36,9 @@ export interface LearnMap {
   regions: Map<string, Path2D>;
   continents: Map<string, Path2D>;
   /** What lessons draw over the map (see scenes.ts). */
-  landmarks: { andes: { lit: Path2D; shade: Path2D }[]; amazon: Path2D; equator: Path2D; places: Record<PlaceName, [number, number]> };
+  landmarks: Landmarks<Path2D>;
+  /** French Guiana, which the map draws as a piece of France. */
+  frenchGuiana: Path2D;
   /** Lines between the regions of each continent. */
   regionBorders: Map<string, Path2D>;
 }
@@ -37,11 +54,12 @@ export async function loadLearnMap(): Promise<LearnMap> {
     regions: paths(data.regions),
     continents: paths(data.continents),
     regionBorders: paths(data.regionBorders),
+    frenchGuiana: new Path2D(data.frenchGuiana),
     landmarks: {
+      ...data.landmarks,
       andes: data.landmarks.andes.map(({ lit, shade }) => ({ lit: new Path2D(lit), shade: new Path2D(shade) })),
       amazon: new Path2D(data.landmarks.amazon),
       equator: new Path2D(data.landmarks.equator),
-      places: data.landmarks.places,
     },
   };
 }

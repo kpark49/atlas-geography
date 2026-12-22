@@ -30,7 +30,7 @@ import {
 import { Delaunay } from 'd3-delaunay';
 import type { Feature, MultiLineString, Polygon, MultiPolygon, Position } from 'geojson';
 import { COUNTRY_FACTS, MERGES } from './country-table.ts';
-import { AMAZON, ANDES, EQUATOR, PLACES } from '../src/lib/learning/landmarks.ts';
+import { AMAZON, ANDES, CHILE, EQUATOR, PLACES } from '../src/lib/learning/landmarks.ts';
 import { FOCUS_BOX, FOCUS_WHOLE, REGIONS } from '../src/lib/learning/regions.ts';
 import { colorNeighbors } from '../src/lib/map/tones.ts';
 
@@ -616,10 +616,16 @@ function buildLearnMap(
     return box(flatPath.bounds({ type: 'Polygon', coordinates: largest }));
   });
 
+  // French Guiana is one piece of France's shape. Learn asks about it on its own.
+  const france = topojson.feature(topology, object.geometries.find((g: AnyGeometry) => g.properties.name === 'France')) as unknown as Feature<MultiPolygon>;
+  const guiana = partsOf(france.geometry).find((part) => part[0].some(([lon, lat]) => lon > -55 && lon < -51 && lat > 2 && lat < 6));
+  if (!guiana) throw new Error('French Guiana not found');
+
   const continents = [...new Set(REGIONS.map((r) => r.continent))];
   return {
     focus,
     landmarks: buildLandmarks(projection),
+    frenchGuiana: encode({ type: 'Polygon', coordinates: guiana }, 2),
     regions: Object.fromEntries(REGIONS.map((r) => [r.id, around((g) => regionOf.get(idOf(g) ?? '') === r.id)])),
     continents: Object.fromEntries(continents.map((c) => [c, around((g) => continentOf.get(idOf(g) ?? '') === c)])),
     regionBorders: Object.fromEntries(
@@ -673,6 +679,8 @@ function buildLandmarks(projection: GeoProjection) {
   return {
     // One entry per peak, so each can cover the one behind it.
     andes: peaks.map((peak) => ({ lit: face(peak, -1), shade: face(peak, 1) })),
+    crest: crest.map(([x, y]) => [round(x, 2), round(y, 2)]),
+    chile: CHILE.map((p) => at(p).map((v) => round(v, 2))),
     amazon,
     equator: `M${EQUATOR.map((p) => text(at(p))).join('L')}`,
     places: Object.fromEntries(Object.entries(PLACES).map(([name, place]) => [name, at(place).map((v) => round(v, 2))])),

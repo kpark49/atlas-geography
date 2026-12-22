@@ -108,6 +108,7 @@ export class MapStage {
     const mono = css.getPropertyValue('--mono') || 'monospace';
     this.effects.font = `500 11px ${mono}`;
     this.flat.monoFont = mono;
+    this.flat.titleFont = css.getPropertyValue('--serif') || 'serif';
     this.flat.labelFont = `500 12px ${css.getPropertyValue('--sans') || 'sans-serif'}`;
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -388,6 +389,18 @@ export class MapStage {
     this.flat.flyTo(box, area, padding, duration);
     this.hoverDirty = true;
     this.invalidate();
+  }
+
+  /** Whether the flat map is still moving to a new view. */
+  get flying(): boolean {
+    return this.flat.flying;
+  }
+
+  /** The part of the flat map on screen, in map units. */
+  visibleBox(): Rect {
+    const [x0, y0] = this.flat.toMap(0, 0);
+    const [x1, y1] = this.flat.toMap(this.width, this.height);
+    return { x0, y0, x1, y1 };
   }
 
   setExternalHover(index: number | null): void {
