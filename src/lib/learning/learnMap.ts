@@ -4,9 +4,11 @@
  * and continent, all in flat-map units.
  */
 import learnMapUrl from '#data/generated/learn-map.json?url';
+import type { PlaceName } from './landmarks.ts';
 import type { Rect } from '#lib/map/flatMap.ts';
 
 interface LearnMapFile {
+  landmarks: { andes: { lit: string; shade: string }[]; amazon: string; equator: string; places: Record<PlaceName, [number, number]> };
   focus: ([number, number, number, number] | null)[];
   regions: Record<string, string>;
   continents: Record<string, string>;
@@ -18,6 +20,8 @@ export interface LearnMap {
   focus: (Rect | null)[];
   regions: Map<string, Path2D>;
   continents: Map<string, Path2D>;
+  /** What lessons draw over the map (see scenes.ts). */
+  landmarks: { andes: { lit: Path2D; shade: Path2D }[]; amazon: Path2D; equator: Path2D; places: Record<PlaceName, [number, number]> };
   /** Lines between the regions of each continent. */
   regionBorders: Map<string, Path2D>;
 }
@@ -33,5 +37,11 @@ export async function loadLearnMap(): Promise<LearnMap> {
     regions: paths(data.regions),
     continents: paths(data.continents),
     regionBorders: paths(data.regionBorders),
+    landmarks: {
+      andes: data.landmarks.andes.map(({ lit, shade }) => ({ lit: new Path2D(lit), shade: new Path2D(shade) })),
+      amazon: new Path2D(data.landmarks.amazon),
+      equator: new Path2D(data.landmarks.equator),
+      places: data.landmarks.places,
+    },
   };
 }

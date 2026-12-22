@@ -1,0 +1,33 @@
+/**
+ * Places Learn draws over the map, as [longitude, latitude]. Hand-placed and
+ * simplified: they show roughly where something is, not its exact edge.
+ * Plain data, so the map data script can project it (scripts/build-map-data.ts).
+ */
+type LonLat = readonly [number, number];
+
+/** The crest of the Andes, north to south. */
+export const ANDES: readonly LonLat[] = [
+  [-72.6, 9], [-73, 7], [-74.5, 4.5], [-76.2, 2], [-78, -0.5], [-78.8, -3.5], [-78, -7], [-76.3, -10], [-73.8, -13], [-70.8, -15.3], [-68.4, -18],
+  [-67.4, -21], [-67.6, -24], [-68.4, -27], [-69.7, -30], [-70, -33], [-70.6, -36], [-71.2, -39], [-71.7, -42], [-72.1, -45], [-72.9, -48], [-72.9, -50.8],
+];
+
+/** Around the Amazon rainforest. */
+export const AMAZON: readonly LonLat[] = [
+  [-76.5, 1], [-73, 3], [-70, 3.5], [-66, 4.5], [-62, 5], [-58, 4.8], [-54.5, 3.8], [-52, 2.6], [-50.8, 0.6], [-48.5, -1.6], [-46.8, -3.5], [-48, -7],
+  [-51, -10], [-55, -11.5], [-59, -13], [-63, -15], [-66.5, -16], [-69.5, -14], [-72.5, -12.2], [-75, -10], [-77, -6.5], [-78, -3],
+];
+
+/** The stretch of the equator drawn across South America. */
+export const EQUATOR: readonly LonLat[] = [[-90, 0], [-75, 0], [-60, 0], [-45, 0], [-32, 0]];
+
+/** Single places: labels, and where drawings attach. */
+export const PLACES = {
+  andes: [-69.5, -31],
+  amazon: [-61, -5],
+  equator: [-58, 0],
+  frenchGuiana: [-53.1, 4],
+  machuPicchu: [-72.55, -13.16],
+  chileTop: [-69.6, -17.6],
+} as const satisfies Record<string, LonLat>;
+
+export type PlaceName = keyof typeof PLACES;
