@@ -13,8 +13,8 @@ import { FRENCH_GUIANA, type Drawing } from './scripts.ts';
 import { labelOf } from './teaching.ts';
 
 const COLORS = {
-  light: { forest: 'rgba(47,125,79,.45)', lit: '#f1ece2', shade: '#8d8371', line: '#5f574a', chili: '#c62f24', chiliDark: '#8f1d17', stem: '#3f7d3a', bowl: '#c98a4b', bowlDark: '#9a632f', bowlInside: '#7a4c22', sky: '#e8f1f6', far: '#b9c9c4', peak: '#7f9a78', peakShade: '#58745a', terrace: '#a9bd86', stone: '#d8d0bf', stoneShade: '#9b917d' },
-  dark: { forest: 'rgba(74,170,112,.45)', lit: '#d9d3c7', shade: '#6f685d', line: '#2b2a2a', chili: '#d6463a', chiliDark: '#972b24', stem: '#6fb35f', bowl: '#c28a52', bowlDark: '#8f6034', bowlInside: '#5f3d20', sky: '#33475f', far: '#4d6470', peak: '#6b8a6c', peakShade: '#45624c', terrace: '#8fa870', stone: '#d2cab9', stoneShade: '#8a816f' },
+  light: { forest: 'rgba(47,125,79,.45)', lit: '#ececec', shade: '#848484', line: '#585858', chili: '#c62f24', chiliDark: '#8f1d17', stem: '#3f7d3a', bowl: '#c98a4b', bowlDark: '#9a632f', bowlInside: '#7a4c22', sky: '#e8f1f6', far: '#b9c9c4', peak: '#7f9a78', peakShade: '#58745a', terrace: '#a9bd86', stone: '#d8d0bf', stoneShade: '#9b917d' },
+  dark: { forest: 'rgba(74,170,112,.45)', lit: '#d3d3d3', shade: '#696969', line: '#2b2b2b', chili: '#d6463a', chiliDark: '#972b24', stem: '#6fb35f', bowl: '#c28a52', bowlDark: '#8f6034', bowlInside: '#5f3d20', sky: '#33475f', far: '#4d6470', peak: '#6b8a6c', peakShade: '#45624c', terrace: '#8fa870', stone: '#d2cab9', stoneShade: '#8a816f' },
 } as const satisfies Record<ThemeName, Record<string, string>>;
 
 export interface Still {

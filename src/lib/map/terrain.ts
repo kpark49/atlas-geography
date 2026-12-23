@@ -209,8 +209,8 @@ function paintTextures({ map, look, crest, land }: TerrainOptions, box: Rect): {
   const heights = new Float32Array(width * height);
   for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) heights[j * width + i] = heightAt(box.x0 + (x0 + i) / scale, box.y0 + (y0 + j) / scale, crest);
   const image = c.createImageData(width, height);
-  const FOOT = [176, 128, 84];
-  const SNOW = [250, 246, 238];
+  const FOOT = [136, 136, 136];
+  const SNOW = [248, 248, 248];
   for (let j = 1; j < height - 1; j++) {
     for (let i = 1; i < width - 1; i++) {
       const at = j * width + i;
