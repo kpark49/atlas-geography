@@ -332,7 +332,6 @@ export const SCRIPTS: Readonly<Record<string, RegionScript>> = {
       },
     ],
     feedback: {
-      right: 'Exactly! You found it.',
       reminders: {
         BRA: 'Remember <b>BIG Brazil</b>. Look for the enormous country occupying much of the eastern side of the continent.',
         ARG: 'Remember <b>LARGE Argentina</b>. Look toward the southern portion of the continent.',

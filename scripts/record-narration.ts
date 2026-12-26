@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SCRIPTS, TERRITORIES } from '../src/lib/learning/scripts.ts';
-import { clipName, forVoice, spokenLines } from '../src/lib/learning/spokenLines.ts';
+import { clipName, forVoice, PRAISE, spokenLines } from '../src/lib/learning/spokenLines.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'src/data/audio/narration');
@@ -28,7 +28,7 @@ const FORMAT = 'mp3_44100_64';
 const names = new Map((JSON.parse(readFileSync(join(ROOT, 'src/data/generated/countries.json'), 'utf8')) as { id: string; name: string }[]).map((c) => [c.id, c.name]));
 for (const [id, { name }] of Object.entries(TERRITORIES)) names.set(id, name);
 
-const lines = [...new Set(Object.values(SCRIPTS).flatMap((script) => spokenLines(script, (id) => names.get(id)!)))];
+const lines = [...new Set([...PRAISE, ...Object.values(SCRIPTS).flatMap((script) => spokenLines(script, (id) => names.get(id)!))])];
 mkdirSync(OUT, { recursive: true });
 const chosen = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
 const unknown = chosen.filter((id) => !(id in SCRIPTS));
@@ -36,7 +36,7 @@ if (unknown.length) {
   console.error(`No such region: ${unknown.join(', ')}. Regions: ${Object.keys(SCRIPTS).join(', ')}`);
   process.exit(1);
 }
-const wanted = new Set((chosen.length ? chosen : Object.keys(SCRIPTS)).flatMap((id) => spokenLines(SCRIPTS[id], (x) => names.get(x)!)));
+const wanted = new Set([...PRAISE, ...(chosen.length ? chosen : Object.keys(SCRIPTS)).flatMap((id) => spokenLines(SCRIPTS[id], (x) => names.get(x)!))]);
 const missing = lines.filter((line) => wanted.has(line) && !existsSync(join(OUT, `${clipName(line)}.mp3`)));
 console.log(`${wanted.size} lines; ${missing.length} to record, ${missing.reduce((n, l) => n + forVoice(l).length, 0)} characters.`);
 if (process.argv.includes('--dry')) process.exit();

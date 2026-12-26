@@ -6,11 +6,11 @@
  */
 import { shuffle } from '#lib/games/quiz.ts';
 import { firstCheckHit, levelOf, markAnswer, meet, regionRecord } from '#lib/learning/course.ts';
-import { nameChoices, practiceOrder, requeue, scoreAssessment, type AssessmentResult, type Part, type PartAnswer } from '#lib/learning/practice.ts';
+import { nameChoices, Praise, practiceOrder, requeue, scoreAssessment, type AssessmentResult, type Part, type PartAnswer } from '#lib/learning/practice.ts';
 import type { LearnProgress } from '#lib/learning/progress.ts';
 import { numberWord } from '#lib/learning/scripts/parts.ts';
 import { isTerritory, SCRIPTS, TERRITORIES, type Drawing, type LessonStep, type Narration, type Order, type Practice, type PracticeQuestion, type Recall, type RegionScript } from '#lib/learning/scripts.ts';
-import { findPrompt, narrationLine, WHICH, withoutLead } from '#lib/learning/spokenLines.ts';
+import { findPrompt, narrationLine, PRAISE, WHICH, withoutLead } from '#lib/learning/spokenLines.ts';
 import { nameOf as countryName } from '#lib/learning/teaching.ts';
 import type { RippleAnchor } from '#lib/map/effects.ts';
 import type { Mark } from '#lib/map/palette.ts';
@@ -53,7 +53,10 @@ export interface LessonHost {
   /** Which place a typed name means: null when it isn't recognized, '' when nothing was typed. */
   matchName(text: string): string | null;
   onPick(run: ((id: string, anchor: RippleAnchor) => void) | null): void;
-  ripple(anchor: RippleAnchor, right: boolean): void;
+  /** Rings and a chime (or a low tone) for an answer: where it was clicked, or at a place. */
+  ripple(at: RippleAnchor | string, right: boolean): void;
+  /** Turn a place green or red for a moment, then let the color fade. */
+  flash(id: string, right: boolean): void;
   later(run: () => void, ms: number): void;
   /**
    * Say a line aloud, then carry on once it has been heard. With sound off
@@ -75,6 +78,10 @@ const nameOf = (id: string) => TERRITORIES[id]?.name ?? countryName(id);
 
 /** Wait this long before offering a hint. */
 const HINT_AFTER = 8000;
+/** Speech waits this long after an answer, so it doesn't talk over the chime. */
+const AFTER_CHIME = 550;
+/** How long a right answer in practice, and any answer in the final, stays up before the next question. */
+const AFTER_ANSWER = 900;
 /** How long a line stays up before the next: an unhurried reading pace. */
 const dwell = (text: string) => 1600 + 62 * text.replace(/<[^>]+>/g, '').length;
 /** A line that opens with a short exclamation ("Exactly! …") has that as its title. */
@@ -91,6 +98,7 @@ export class ScriptedLesson {
   private steps: LessonStep[] = [];
   private lesson = 0;
   private answers: PartAnswer[] = [];
+  private readonly praise = new Praise(PRAISE);
   /** What the current step keeps in view. */
   private view: readonly string[] | undefined;
 
@@ -300,7 +308,7 @@ export class ScriptedLesson {
       this.show({ marks: { [id]: 'target', ...(picked ? { [picked]: 'wrong' as Mark } : {}) }, names: picked ? [picked] : [], drawings: recap });
       host.say(tag, picked ? 'Not quite!' : `This is ${nameOf(id)}`, clue);
       host.setButtons([{ label: 'Try again', run: ask, primary: true }]);
-      host.speak(clue, ask, dwell(wrong));
+      host.later(() => host.speak(clue, ask, dwell(wrong)), picked ? AFTER_CHIME : 0);
     };
     const ask = () => {
       host.clear();
@@ -332,7 +340,7 @@ export class ScriptedLesson {
         this.show({ marks: { [id]: 'correct' }, names: [id] });
         host.say(tag, ...splitLead(right, 'Correct'));
         host.setButtons([{ label: 'Continue', run: () => this.step(), primary: true }]);
-        host.speak(right, () => this.step(), dwell(right));
+        host.later(() => host.speak(right, () => this.step(), dwell(right)), AFTER_CHIME);
       });
     };
     ask();
@@ -348,7 +356,7 @@ export class ScriptedLesson {
       host.clear();
       if (!id) {
         this.show({ marks, names: ids });
-        host.say(this.tag('In order'), 'Exactly!', 'That’s the whole chain.');
+        host.say(this.tag('In order'), 'Nice job!', 'That’s the whole chain.');
         return host.setButtons([{ label: 'Continue', run: () => this.step(), primary: true }]);
       }
       this.show({ can: this.places(ids.map((x) => ({ id: x }))).filter((x) => !found.includes(x)), marks, names: found });
@@ -359,7 +367,7 @@ export class ScriptedLesson {
         host.clear();
         this.show({ can: [id], marks: { ...marks, [id]: 'target', ...(picked ? { [picked]: 'wrong' as Mark } : {}) }, names: [...found, id, ...(picked ? [picked] : [])] });
         host.say(picked ? `Not quite · that’s ${nameOf(picked)}` : 'Here it is', `Click ${nameOf(id)}`, this.script.feedback.reminders[id]);
-        host.speak(this.script.feedback.reminders[id]);
+        host.later(() => host.speak(this.script.feedback.reminders[id]), picked ? AFTER_CHIME : 0);
         host.onPick((again, anchor) => {
           if (again !== id) return;
           host.ripple(anchor, true);
@@ -381,7 +389,7 @@ export class ScriptedLesson {
   /** Each question comes back until it is answered right with no help. */
   private practise(practice: Practice, kicker: string, then: () => void): void {
     const { host } = this;
-    const { right, reminders } = this.script.feedback;
+    const { reminders } = this.script.feedback;
     const asked = [...practice.questions, ...(practice.extra ?? [])];
     const can = this.places(asked);
     let queue = practiceOrder(practice);
@@ -405,7 +413,7 @@ export class ScriptedLesson {
         host.clear();
         this.show({ marks: { [id]: 'correct', ...(picked ? { [picked]: 'wrong' as Mark } : {}) }, names: picked ? [id, picked] : [id], can: [id] });
         host.say(picked ? `Not quite · that’s ${nameOf(picked)}` : 'Here it is', `Click ${nameOf(id)}`, reminders[id]);
-        host.speak(reminders[id]);
+        host.later(() => host.speak(reminders[id]), picked ? AFTER_CHIME : 0);
         host.onPick((picked, anchor) => {
           if (picked !== id) return;
           host.onPick(null);
@@ -421,8 +429,10 @@ export class ScriptedLesson {
         this.mark(id, true, id, false);
         host.clear();
         this.show({ marks: { [id]: 'correct' }, names: [id] });
-        host.say(kicker, ...splitLead(right, 'Correct'));
-        host.speak(right, next, 1300);
+        const praise = this.praise.next();
+        host.say(kicker, praise ?? 'Correct');
+        if (praise) host.speak(praise, next, AFTER_ANSWER);
+        else host.later(next, AFTER_ANSWER);
       });
     };
     next();
@@ -455,7 +465,20 @@ export class ScriptedLesson {
     this.answers.push({ part, id, right, ...(since === undefined ? {} : { ms: performance.now() - since }) });
   }
 
-  /** Part 1: click the named country. Says right or wrong, but never where it was: parts 2 and 3 are still to come. */
+  /**
+   * Say whether an answer in the final was right. The color fades and nothing stays marked, so nobody can work
+   * out the rest by elimination; a miss doesn't show the answer either, as the place comes up again in other parts.
+   */
+  private judge(right: boolean, place: string | null, at: RippleAnchor | string | null = place): string {
+    const { host } = this;
+    if (place) host.flash(place, right);
+    if (at) host.ripple(at, right);
+    const praise = right ? this.praise.next() : null;
+    if (praise) host.speak(praise);
+    return praise ?? (right ? 'Correct.' : 'Not quite.');
+  }
+
+  /** Part 1: click the named country. */
   private locate(left: string[]): void {
     const { host, countries } = this;
     const id = left[0];
@@ -465,19 +488,19 @@ export class ScriptedLesson {
     host.say(`Final assessment · Part 1 of 3 · ${countries.length - left.length + 1} of ${countries.length}`, `Find ${nameOf(id)}`);
     host.speak(findPrompt(nameOf(id)));
     const since = performance.now();
-    const settle = (right: boolean) => {
+    const settle = (picked: string | null, anchor: RippleAnchor | null) => {
+      const right = picked === id;
       host.onPick(null);
       host.setButtons([]);
       this.save('locate', id, right, since);
-      host.note(right ? 'Correct.' : 'Not quite.');
-      host.later(() => this.locate(left.slice(1)), 800);
+      host.note(picked ? this.judge(right, picked, anchor) : 'Skipped.');
+      host.later(() => this.locate(left.slice(1)), AFTER_ANSWER);
     };
     host.onPick((picked, anchor) => {
       if (!countries.includes(picked)) return host.note(this.notOne);
-      host.ripple(anchor, picked === id);
-      settle(picked === id);
+      settle(picked, anchor);
     });
-    host.setButtons([{ label: 'I don’t know', run: () => settle(false) }]);
+    host.setButtons([{ label: 'I don’t know', run: () => settle(null, null) }]);
   }
 
   /** Part 2: name the highlighted country, from four that are easily confused. */
@@ -496,9 +519,9 @@ export class ScriptedLesson {
       (picked) => {
         host.setNames(null);
         this.save('name', id, picked === id, since);
-        host.show({ marks: { [id]: picked === id ? 'correct' : 'wrong' } });
-        host.note(picked === id ? 'Correct.' : 'Not quite.');
-        host.later(() => this.nameIt(left.slice(1)), 800);
+        host.show({});
+        host.note(this.judge(picked === id, id));
+        host.later(() => this.nameIt(left.slice(1)), AFTER_ANSWER);
       },
     );
   }
@@ -513,7 +536,7 @@ export class ScriptedLesson {
     host.setButtons([{ label: 'Begin', run: () => this.fillIn(new Set(), null), primary: true }]);
   }
 
-  /** Part 3: click any place and type its name. Answered places only go grey: no names, no right or wrong until the end. */
+  /** Part 3: click any place and type its name. Answered places go back to blank, so the map never fills in. */
   private fillIn(answered: Set<string>, selected: string | null, note = ''): void {
     const { host, countries } = this;
     const { territory } = this.script;
@@ -522,8 +545,8 @@ export class ScriptedLesson {
     const named = countries.filter((id) => answered.has(id)).length;
     host.clear();
     host.show({
-      can: places.filter((id) => !answered.has(id)),
-      marks: { ...Object.fromEntries([...answered].map((id) => [id, 'muted' as Mark])), ...(selected ? { [selected]: 'target' as Mark } : {}) },
+      can: places,
+      marks: selected ? { [selected]: 'target' } : {},
       territory: true,
       view: places,
     });
@@ -533,14 +556,21 @@ export class ScriptedLesson {
       note || (selected || !territory ? '' : `The striped territory isn’t one of the ${numberWord(countries.length)}. It’s scored on its own.`),
     );
     host.onPick((id) => {
-      if (places.includes(id) && !answered.has(id)) this.fillIn(answered, id);
+      if (!places.includes(id)) return;
+      if (answered.has(id)) return host.note('You’ve already answered that one. Try another.');
+      this.fillIn(answered, id);
     });
     const left = countries.length - named;
     const stop = { label: left ? `Finish with ${left} blank` : 'Finish', run: () => this.finish(), primary: !left && !selected };
-    if (!selected) return host.setButtons([stop]);
-    const settle = (right: boolean) => {
+    // With nothing marked, the last few could be hard to find.
+    const pick = { label: 'Pick one for me', run: () => this.fillIn(answered, shuffle(places.filter((id) => !answered.has(id)))[0]) };
+    if (!selected) return host.setButtons([pick, stop]);
+    const settle = (right: boolean, tried = true) => {
       this.save('complete', selected, right);
-      this.fillIn(answered.add(selected), null, 'Answer saved.');
+      host.clear();
+      host.show({ territory: true, view: places });
+      host.note(tried ? this.judge(right, selected) : 'Skipped.');
+      host.later(() => this.fillIn(answered.add(selected), null), AFTER_ANSWER);
     };
     const submit = (text: string) => {
       const guess = host.matchName(text);
@@ -549,7 +579,7 @@ export class ScriptedLesson {
       settle(guess === selected);
     };
     host.setTyping(submit);
-    host.setButtons([{ label: 'Save', run: () => host.submitTyping(), primary: true }, { label: 'I don’t know', run: () => settle(false) }, stop]);
+    host.setButtons([{ label: 'Save', run: () => host.submitTyping(), primary: true }, { label: 'I don’t know', run: () => settle(false, false) }, stop]);
   }
 
   private finish(): void {

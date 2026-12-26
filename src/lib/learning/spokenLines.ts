@@ -56,9 +56,12 @@ export function spokenLines(script: RegionScript, nameOf: (id: string) => string
     lines.add(script.feedback.reminders[id]);
   }
   const { locate, complete, passed, notYet } = script.final;
-  [script.feedback.right, locate.join(' '), WHICH, complete.join(' '), passed, notYet].forEach((l) => lines.add(l));
+  [locate.join(' '), WHICH, complete.join(' '), passed, notYet].forEach((l) => lines.add(l));
   return [...lines];
 }
+
+/** Said now and then after a right answer; most of the time the chime is enough. */
+export const PRAISE = ['Nice job!', 'Great!', 'Good!', 'Well done!', 'Nice one!', 'You got it!'];
 
 export const findPrompt = (name: string): string => `Find ${name}.`;
 export const WHICH = 'Which country is this?';

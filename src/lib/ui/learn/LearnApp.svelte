@@ -17,6 +17,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { prepareLine, speakLine, stopLine } from '#lib/audio/narration.ts';
   import { COUNTRIES, COUNTRY_BY_ID } from '#lib/countries.ts';
+  import { playCorrect, playWrong } from '#lib/audio/tones.ts';
   import { NameMatcher } from '#lib/games/names.ts';
   import { shuffle } from '#lib/games/quiz.ts';
   import {
@@ -405,6 +406,28 @@
     });
   }
 
+  /* Answers in a final assessment: a place turns green or red, then fades back to blank. */
+  const FLASH_HOLD = 1000;
+  const FLASH_FADE = 900;
+  let flashes: { path: Path2D; right: boolean; start: number }[] = [];
+
+  function flash(id: string, right: boolean): void {
+    const path = id === FRENCH_GUIANA ? learnMap.frenchGuiana : (map.levels[1] ?? map.levels[0]).fills[indexOf(id)];
+    flashes = [...flashes, { path, right, start: performance.now() }];
+    runScenes();
+  }
+
+  function flashOverlays(now: number): MapOverlay[] {
+    flashes = mode === 'lesson' ? flashes.filter((f) => now - f.start < FLASH_HOLD + FLASH_FADE) : [];
+    return flashes.map(({ path, right, start }) => ({
+      path,
+      fill: markFill(palette, right ? 'correct' : 'wrong'),
+      color: right ? palette.correct : palette.wrong,
+      width: 1.2,
+      alpha: Math.min(1, 1 - (now - start - FLASH_HOLD) / FLASH_FADE),
+    }));
+  }
+
   function drawOverlays(): void {
     if (!stage) return;
     const ink = palette.ink;
@@ -422,8 +445,8 @@
       // The region's own edge, crisp against the quiet land around it.
       list.push({ path: learnMap.regions.get(scope.region.id)!, color: palette.coast, width: 0.8 });
     }
-    list.push(...territoryOverlays(), ...tinyRings());
     const now = performance.now();
+    list.push(...territoryOverlays(), ...tinyRings(), ...flashOverlays(now));
     const labels = [...baseLabels];
     for (const s of scenes) {
       const alpha = sceneAlpha(s, now);
@@ -491,7 +514,7 @@
     drawOverlays();
     const now = performance.now();
     const ends = scenes.flatMap((s) => (s.scene.hold === undefined ? [] : [s.start + s.scene.hold]));
-    const moving = scenes.some((s) => now - s.start < Math.max(SCENE_FADE, s.scene.length) + 50) || ends.some((end) => now > end - SCENE_FADE && now < end + 50);
+    const moving = flashes.length > 0 || scenes.some((s) => now - s.start < Math.max(SCENE_FADE, s.scene.length) + 50) || ends.some((end) => now > end - SCENE_FADE && now < end + 50);
     if (moving) sceneFrame = requestAnimationFrame(runScenes);
     else {
       const wait = Math.min(...ends.filter((end) => end > now).map((end) => end - SCENE_FADE - now));
@@ -872,8 +895,19 @@
     buttons = [{ label: 'Continue', run: next, primary: true }];
   }
 
-  function ripple(anchor: RippleAnchor, right: boolean): void {
-    stage?.addRipple({ anchor, start: performance.now(), life: 900, color: right ? palette.correct : palette.wrong });
+  /** The map quiz's answer feedback: two rings with a tick or cross, and its sounds. */
+  const RIPPLE_LIFE = 2600;
+  function ripple(at: RippleAnchor | string, right: boolean): void {
+    const anchor = typeof at === 'string' ? anchorOf(at) : at;
+    stage?.addRipple({ anchor, start: performance.now(), life: RIPPLE_LIFE, color: right ? palette.correct : palette.wrong, label: right ? '✓' : '✗' });
+    if (!sound) return;
+    if (right) playCorrect();
+    else playWrong();
+  }
+  /** A place's spot on the flat map, the only one lessons use (so longitude and latitude don't matter). */
+  function anchorOf(id: string): RippleAnchor {
+    const [mapX, mapY] = id === FRENCH_GUIANA ? learnMap.landmarks.places.frenchGuiana : [countryLabel(id, map, learnMap).x, countryLabel(id, map, learnMap).y];
+    return { kind: 'place', mapX, mapY, lon: 0, lat: 0 };
   }
 
   /** Weak: pick it from three highlighted countries. */
@@ -944,6 +978,7 @@
       const match = matcher.match(typed, 'Forgiving');
       if (match.kind === 'empty') return note('Type a name first.');
       const guess = match.kind === 'country' ? COUNTRIES[match.index].id : null;
+      ripple(id, guess === id);
       settle(id, guess === id, guess, hints > 0, true);
     };
     submitTyped = submit;
@@ -1034,6 +1069,7 @@
     },
     onPick: (run) => (onCountry = run),
     ripple,
+    flash,
     later,
     speak,
     prepare: (text) => {
@@ -1361,9 +1397,7 @@
   {#if mode === 'lesson'}
     <div class="back">
       <button class="btn" onclick={leave}>← Map</button>
-      {#if player}
-        <button class="btn" aria-pressed={sound} onclick={toggleSound}>Sound {sound ? 'on' : 'off'}</button>
-      {/if}
+      <button class="btn" aria-pressed={sound} onclick={toggleSound}>Sound {sound ? 'on' : 'off'}</button>
     </div>
   {/if}
 

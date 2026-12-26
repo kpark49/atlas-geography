@@ -68,7 +68,7 @@ export function region({ name, title, intro, numbering, territory, lessons, remi
     },
     assessed: `Great! Let’s begin learning the countries of ${name}.`,
     lessons,
-    feedback: { right: 'Exactly! You found it.', reminders },
+    feedback: { reminders },
     final: {
       locate: [
         'You’ve reached the final assessment!',

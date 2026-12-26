@@ -106,3 +106,24 @@ export function scoreAssessment(countries: readonly string[], answers: readonly 
     territory: territory ? { id: territory, right: find('complete', territory)?.right ?? null } : null,
   };
 }
+
+/** How often a right answer gets a word of praise. */
+const PRAISE_CHANCE = 0.3;
+
+/** A word of praise, or null for most answers. Never twice running, and never the same word as last time. */
+export class Praise {
+  private readonly words: readonly string[];
+  private last = '';
+  private justSaid = false;
+
+  constructor(words: readonly string[]) {
+    this.words = words;
+  }
+
+  next(random: () => number = Math.random): string | null {
+    this.justSaid = !this.justSaid && random() < PRAISE_CHANCE;
+    if (!this.justSaid) return null;
+    const fresh = this.words.filter((word) => word !== this.last);
+    return (this.last = fresh[Math.floor(random() * fresh.length)]);
+  }
+}

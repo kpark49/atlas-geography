@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyProgress } from './progress.ts';
 import { gradeFinal, record, REGION_BY_ID, reviewDate } from './course.ts';
-import { nameChoices, PARTS, practiceOrder, requeue, scoreAssessment, type PartAnswer } from './practice.ts';
+import { Praise, nameChoices, PARTS, practiceOrder, requeue, scoreAssessment, type PartAnswer } from './practice.ts';
 import { FRENCH_GUIANA } from './scripts.ts';
 
 const ask = (...ids: string[]) => ids.map((id) => ({ id }));
@@ -80,4 +80,16 @@ it('sets a review as soon as the first country goes stale, or tomorrow while one
   expect(reviewDate(p, region.countries, 0)).toBe(7 * DAY);
   gradeFinal(p, region, ['SUR'], 0, Math.random, true);
   expect(reviewDate(p, region.countries, 0)).toBe(DAY);
+});
+
+describe('praise', () => {
+  it('comes only sometimes, never twice running, and never repeats the last word', () => {
+    const praise = new Praise(['a', 'b', 'c']);
+    const said = Array.from({ length: 2000 }, () => praise.next());
+    const words = said.filter((w) => w !== null);
+    expect(words.length).toBeGreaterThan(300);
+    expect(words.length).toBeLessThan(700);
+    said.forEach((w, i) => i && expect(w === null || said[i - 1] === null).toBe(true));
+    words.forEach((w, i) => i && expect(w).not.toBe(words[i - 1]));
+  });
 });

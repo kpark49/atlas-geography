@@ -127,7 +127,6 @@ export interface RegionScript {
   assessed: string;
   lessons: readonly ScriptLesson[];
   feedback: {
-    right: string;
     /** Said after a miss in practice. */
     reminders: Readonly<Record<string, string>>;
   };
