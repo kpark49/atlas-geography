@@ -17,6 +17,7 @@ interface Landmarks<Shape> {
   /** Down the middle of Chile, north to south. */
   chile: Point[];
   amazon: Shape;
+  mongolEmpire: Shape;
   equator: Shape;
   places: Record<PlaceName, Point>;
 }
@@ -59,6 +60,7 @@ export async function loadLearnMap(): Promise<LearnMap> {
       ...data.landmarks,
       andes: data.landmarks.andes.map(({ lit, shade }) => ({ lit: new Path2D(lit), shade: new Path2D(shade) })),
       amazon: new Path2D(data.landmarks.amazon),
+      mongolEmpire: new Path2D(data.landmarks.mongolEmpire),
       equator: new Path2D(data.landmarks.equator),
     },
   };

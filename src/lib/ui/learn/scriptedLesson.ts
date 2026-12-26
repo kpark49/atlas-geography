@@ -8,7 +8,8 @@ import { shuffle } from '#lib/games/quiz.ts';
 import { firstCheckHit, levelOf, markAnswer, meet, regionRecord } from '#lib/learning/course.ts';
 import { nameChoices, practiceOrder, requeue, scoreAssessment, type AssessmentResult, type Part, type PartAnswer } from '#lib/learning/practice.ts';
 import type { LearnProgress } from '#lib/learning/progress.ts';
-import { FRENCH_GUIANA, SCRIPTS, type Drawing, type LessonStep, type Narration, type Practice, type PracticeQuestion, type Recall, type RegionScript } from '#lib/learning/scripts.ts';
+import { numberWord } from '#lib/learning/scripts/parts.ts';
+import { isTerritory, SCRIPTS, TERRITORIES, type Drawing, type LessonStep, type Narration, type Order, type Practice, type PracticeQuestion, type Recall, type RegionScript } from '#lib/learning/scripts.ts';
 import { findPrompt, narrationLine, WHICH, withoutLead } from '#lib/learning/spokenLines.ts';
 import { nameOf as countryName } from '#lib/learning/teaching.ts';
 import type { RippleAnchor } from '#lib/map/effects.ts';
@@ -16,7 +17,7 @@ import type { Mark } from '#lib/map/palette.ts';
 
 export interface LessonView {
   marks?: Record<string, Mark>;
-  /** Places a click may choose; French Guiana looks like ordinary land while it is one of them. */
+  /** Places a click may choose; a territory looks like ordinary land while it is one of them. */
   can?: readonly string[];
   /** Places named on the map. */
   names?: readonly string[];
@@ -24,7 +25,9 @@ export interface LessonView {
   /** Drawings to leave room for, when a later line will need it. */
   room?: readonly Drawing[];
   terrain?: boolean;
-  /** Mark French Guiana as a territory, with stripes and a tag. */
+  /** Countries to keep in view; the whole region when left out. */
+  view?: readonly string[];
+  /** Mark the region's territory as one, with stripes and a tag. */
   territory?: boolean;
 }
 
@@ -68,7 +71,7 @@ export interface LessonHost {
   finish(result: AssessmentResult): void;
 }
 
-const nameOf = (id: string) => (id === FRENCH_GUIANA ? 'French Guiana' : countryName(id));
+const nameOf = (id: string) => TERRITORIES[id]?.name ?? countryName(id);
 
 /** Wait this long before offering a hint. */
 const HINT_AFTER = 8000;
@@ -88,12 +91,22 @@ export class ScriptedLesson {
   private steps: LessonStep[] = [];
   private lesson = 0;
   private answers: PartAnswer[] = [];
+  /** What the current step keeps in view. */
+  private view: readonly string[] | undefined;
 
   constructor(host: LessonHost, regionId: string, countries: readonly string[]) {
     this.host = host;
     this.regionId = regionId;
     this.countries = countries;
     this.script = SCRIPTS[regionId];
+  }
+
+  private show(view: LessonView): void {
+    this.host.show({ view: this.view, ...view });
+  }
+
+  private get notOne(): string {
+    return `That isn’t one of the ${numberWord(this.countries.length)} countries. Try again.`;
   }
 
   private get record() {
@@ -161,7 +174,7 @@ export class ScriptedLesson {
       if (!selected && spoken !== name) host.speak(findPrompt(nameOf(name)));
       spoken = name;
       host.onPick((id) => {
-        if (!countries.includes(id)) return host.note('That isn’t one of the twelve countries. Try again.');
+        if (!countries.includes(id)) return host.note(this.notOne);
         if (!listOpen) return answer(name, id);
         selected = id;
         ask();
@@ -204,8 +217,9 @@ export class ScriptedLesson {
     this.step();
   }
 
-  private get tag(): string {
-    return `Lesson ${this.lesson + 1} of ${this.script.lessons.length} · ${this.script.lessons[this.lesson].name}`;
+  private tag(name = this.script.lessons[this.lesson].name): string {
+    const { first, of } = this.script.numbering ?? { first: 1, of: this.script.lessons.length };
+    return `Lesson ${first + this.lesson} of ${of} · ${name}`;
   }
 
   private step(): void {
@@ -215,15 +229,17 @@ export class ScriptedLesson {
       this.host.save();
       return this.host.next();
     }
-    if (step.kind === 'narrate') return this.narrate(step, this.tag, () => this.step());
+    this.view = step.view ?? this.script.lessons[this.lesson].view;
+    if (step.kind === 'narrate') return this.narrate(step, this.tag(), () => this.step());
     if (step.kind === 'recall') return this.recall(step);
-    this.practise(step, `Lesson ${this.lesson + 1} of ${this.script.lessons.length} · ${step.name}`, () => this.step());
+    if (step.kind === 'order') return this.inOrder(step);
+    this.practise(step, this.tag(step.name), () => this.step());
   }
 
   /** One line at a time, each with its drawings. Lines move on by themselves; the last waits for its button. */
   private narrate(narration: Narration, kicker: string, then: () => void, skip?: LessonButton, onward = 'Continue'): void {
     const { host } = this;
-    const { beats, title, lit = [], teaches } = narration;
+    const { beats, title, lit = [], teaches, names = teaches ? [teaches] : [] } = narration;
     const room = beats.flatMap((b) => b.drawings ?? []);
     const finish = () => {
       if (teaches && levelOf(host.progress, teaches) === 0) {
@@ -236,7 +252,7 @@ export class ScriptedLesson {
       const beat = beats[at];
       const shown = beat.lit ?? lit;
       host.clear();
-      host.show({ marks: Object.fromEntries(shown.map((id) => [id, 'target'])), names: teaches && !beat.drawings?.some((d) => d.draw === 'sizes' || d.draw === 'word') ? [teaches] : [], drawings: beat.drawings, room, terrain: beat.terrain });
+      this.show({ marks: Object.fromEntries(shown.map((id) => [id, 'target'])), names: beat.drawings?.some((d) => d.draw === 'sizes' || d.draw === 'word' || d.draw === 'tags') ? [] : names, drawings: beat.drawings, room, terrain: beat.terrain, ...(beat.view ? { view: beat.view } : {}) });
       host.say(kicker, title, beat.text);
       const last = at === beats.length - 1;
       host.setButtons([
@@ -252,27 +268,28 @@ export class ScriptedLesson {
     line(0);
   }
 
-  /** Everything a click can choose: French Guiana only once it is being asked about. */
+  /** Everything a click can choose: a territory only once it is being asked about. */
   private places(asked: readonly { id: string }[]): string[] {
-    return asked.some((q) => q.id === FRENCH_GUIANA) ? [...this.countries, FRENCH_GUIANA] : [...this.countries];
+    return [...this.countries, ...new Set(asked.map((q) => q.id).filter(isTerritory))];
   }
 
-  /** A click on French Guiana while it isn't an answer doesn't count. */
+  /** A click on a territory while it isn't an answer doesn't count. */
   private isStray(id: string, can: readonly string[]): boolean {
     if (can.includes(id)) return false;
-    if (id === FRENCH_GUIANA) this.host.note('That’s French Guiana, part of France. Try again.');
+    if (isTerritory(id)) this.host.note(`That’s ${nameOf(id)}, ${TERRITORIES[id].status}. Try again.`);
     return true;
   }
 
   private mark(id: string, right: boolean, picked: string | null, helped: boolean, typed = false): void {
-    if (id === FRENCH_GUIANA) return;
-    markAnswer(this.host.progress, id, { right, picked: picked === FRENCH_GUIANA ? null : picked, helped, typed }, Date.now());
+    if (isTerritory(id)) return;
+    markAnswer(this.host.progress, id, { right, picked: picked && isTerritory(picked) ? null : picked, helped, typed }, Date.now());
     this.host.save();
   }
 
   /** Only the first answer counts, and one given after a hint is not counted as remembered. */
   private recall({ id, prompt, right, wrong, recap }: Recall): void {
-    const { host, countries, tag } = this;
+    const { host, countries } = this;
+    const tag = this.tag();
     let helped = false;
     let missed = false;
     const clue = withoutLead(wrong);
@@ -280,14 +297,14 @@ export class ScriptedLesson {
       if (!missed) this.mark(id, false, picked, false);
       missed = true;
       host.clear();
-      host.show({ marks: { [id]: 'target', ...(picked ? { [picked]: 'wrong' as Mark } : {}) }, names: picked ? [picked] : [], drawings: recap });
+      this.show({ marks: { [id]: 'target', ...(picked ? { [picked]: 'wrong' as Mark } : {}) }, names: picked ? [picked] : [], drawings: recap });
       host.say(tag, picked ? 'Not quite!' : `This is ${nameOf(id)}`, clue);
       host.setButtons([{ label: 'Try again', run: ask, primary: true }]);
       host.speak(clue, ask, dwell(wrong));
     };
     const ask = () => {
       host.clear();
-      host.show({ can: countries });
+      this.show({ can: countries });
       host.say(tag, prompt);
       host.speak(prompt);
       const buttons: LessonButton[] = [{ label: 'I don’t know', run: () => miss(null) }];
@@ -312,13 +329,53 @@ export class ScriptedLesson {
         if (picked !== id) return miss(picked);
         if (!missed) this.mark(id, true, id, helped);
         host.clear();
-        host.show({ marks: { [id]: 'correct' }, names: [id] });
+        this.show({ marks: { [id]: 'correct' }, names: [id] });
         host.say(tag, ...splitLead(right, 'Correct'));
         host.setButtons([{ label: 'Continue', run: () => this.step(), primary: true }]);
         host.speak(right, () => this.step(), dwell(right));
       });
     };
     ask();
+  }
+
+  /** A chain of countries, clicked one after another. Each stays marked, so the chain grows across the map. */
+  private inOrder({ ids, prompt }: Order): void {
+    const { host } = this;
+    const ask = (at: number) => {
+      const id = ids[at];
+      const found = ids.slice(0, at);
+      const marks = Object.fromEntries(found.map((x) => [x, 'correct' as Mark]));
+      host.clear();
+      if (!id) {
+        this.show({ marks, names: ids });
+        host.say(this.tag('In order'), 'Exactly!', 'That’s the whole chain.');
+        return host.setButtons([{ label: 'Continue', run: () => this.step(), primary: true }]);
+      }
+      this.show({ can: this.places(ids.map((x) => ({ id: x }))).filter((x) => !found.includes(x)), marks, names: found });
+      host.say(`${this.tag('In order')} · ${at + 1} of ${ids.length}`, prompt);
+      if (!at) host.speak(prompt);
+      const miss = (picked: string | null) => {
+        this.mark(id, false, picked, false);
+        host.clear();
+        this.show({ can: [id], marks: { ...marks, [id]: 'target', ...(picked ? { [picked]: 'wrong' as Mark } : {}) }, names: [...found, id, ...(picked ? [picked] : [])] });
+        host.say(picked ? `Not quite · that’s ${nameOf(picked)}` : 'Here it is', `Click ${nameOf(id)}`, this.script.feedback.reminders[id]);
+        host.speak(this.script.feedback.reminders[id]);
+        host.onPick((again, anchor) => {
+          if (again !== id) return;
+          host.ripple(anchor, true);
+          ask(at + 1);
+        });
+      };
+      host.setButtons([{ label: 'I don’t know', run: () => miss(null) }]);
+      host.onPick((picked, anchor) => {
+        if (found.includes(picked) || this.isStray(picked, this.countries)) return;
+        host.ripple(anchor, picked === id);
+        if (picked !== id) return miss(picked);
+        this.mark(id, true, id, false);
+        ask(at + 1);
+      });
+    };
+    ask(0);
   }
 
   /** Each question comes back until it is answered right with no help. */
@@ -338,7 +395,7 @@ export class ScriptedLesson {
     const ask = (question: PracticeQuestion) => {
       const { id, prompt } = question;
       host.clear();
-      host.show({ can });
+      this.show({ can });
       const left = queue.length + 1;
       host.say(`${kicker} · ${left} to go`, prompt ?? findPrompt(nameOf(id)));
       host.speak(prompt ?? findPrompt(nameOf(id)));
@@ -346,7 +403,7 @@ export class ScriptedLesson {
         this.mark(id, false, picked, false);
         queue = requeue(queue, question, pool);
         host.clear();
-        host.show({ marks: { [id]: 'correct', ...(picked ? { [picked]: 'wrong' as Mark } : {}) }, names: picked ? [id, picked] : [id], can: [id] });
+        this.show({ marks: { [id]: 'correct', ...(picked ? { [picked]: 'wrong' as Mark } : {}) }, names: picked ? [id, picked] : [id], can: [id] });
         host.say(picked ? `Not quite · that’s ${nameOf(picked)}` : 'Here it is', `Click ${nameOf(id)}`, reminders[id]);
         host.speak(reminders[id]);
         host.onPick((picked, anchor) => {
@@ -363,7 +420,7 @@ export class ScriptedLesson {
         if (picked !== id) return miss(picked);
         this.mark(id, true, id, false);
         host.clear();
-        host.show({ marks: { [id]: 'correct' }, names: [id] });
+        this.show({ marks: { [id]: 'correct' }, names: [id] });
         host.say(kicker, ...splitLead(right, 'Correct'));
         host.speak(right, next, 1300);
       });
@@ -373,6 +430,7 @@ export class ScriptedLesson {
 
   /** Before trying the assessment again: the countries it showed to be shaky. */
   review(ids: readonly string[]): void {
+    this.view = undefined;
     this.practise({ kind: 'practice', name: 'Review', questions: ids.map((id) => ({ id })) }, 'Review', () => this.final());
   }
 
@@ -380,6 +438,7 @@ export class ScriptedLesson {
 
   final(): void {
     const { host } = this;
+    this.view = undefined;
     this.answers = [];
     host.clear();
     host.setTesting(true);
@@ -414,7 +473,7 @@ export class ScriptedLesson {
       host.later(() => this.locate(left.slice(1)), 800);
     };
     host.onPick((picked, anchor) => {
-      if (!countries.includes(picked)) return host.note('That isn’t one of the twelve countries. Try again.');
+      if (!countries.includes(picked)) return host.note(this.notOne);
       host.ripple(anchor, picked === id);
       settle(picked === id);
     });
@@ -457,7 +516,8 @@ export class ScriptedLesson {
   /** Part 3: click any place and type its name. Answered places only go grey: no names, no right or wrong until the end. */
   private fillIn(answered: Set<string>, selected: string | null, note = ''): void {
     const { host, countries } = this;
-    const places = [...countries, FRENCH_GUIANA];
+    const { territory } = this.script;
+    const places = [...countries, ...(territory ? [territory] : [])];
     if (places.every((id) => answered.has(id))) return this.finish();
     const named = countries.filter((id) => answered.has(id)).length;
     host.clear();
@@ -465,11 +525,12 @@ export class ScriptedLesson {
       can: places.filter((id) => !answered.has(id)),
       marks: { ...Object.fromEntries([...answered].map((id) => [id, 'muted' as Mark])), ...(selected ? { [selected]: 'target' as Mark } : {}) },
       territory: true,
+      view: places,
     });
     host.say(
       `Final assessment · Part 3 of 3 · ${named} of ${countries.length} answered`,
-      selected ? (selected === FRENCH_GUIANA ? 'Which territory is this?' : 'Which country is this?') : 'Click a country, then name it',
-      note || (selected ? '' : 'The striped territory isn’t one of the twelve. It’s scored on its own.'),
+      selected ? (selected === territory ? 'Which territory is this?' : 'Which country is this?') : 'Click a country, then name it',
+      note || (selected || !territory ? '' : `The striped territory isn’t one of the ${numberWord(countries.length)}. It’s scored on its own.`),
     );
     host.onPick((id) => {
       if (places.includes(id) && !answered.has(id)) this.fillIn(answered, id);
@@ -494,6 +555,6 @@ export class ScriptedLesson {
   private finish(): void {
     this.host.clear();
     this.host.setTesting(false);
-    this.host.finish(scoreAssessment(this.countries, this.answers));
+    this.host.finish(scoreAssessment(this.countries, this.answers, this.script.territory));
   }
 }

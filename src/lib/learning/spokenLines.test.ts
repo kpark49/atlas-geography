@@ -6,10 +6,13 @@ import { nameOf } from './teaching.ts';
 
 const name = (id: string) => (id === 'GUF' ? 'French Guiana' : nameOf(id));
 
+/** Regions read aloud so far. The rest are shown at reading pace; add them here once recorded. */
+const RECORDED = ['south-america', 'north-central-america', 'caribbean'];
+
 describe('spoken lines', () => {
   // If this fails, a script was reworded: run `npm run record:narration`.
-  it('has a recording for every line of every script', () => {
-    const lines = Object.values(SCRIPTS).flatMap((s) => spokenLines(s, name));
+  it('has a recording for every line of the recorded scripts', () => {
+    const lines = RECORDED.flatMap((id) => spokenLines(SCRIPTS[id], name));
     const missing = lines.filter((l) => !existsSync(new URL(`../../data/audio/narration/${clipName(l)}.mp3`, import.meta.url)));
     expect(missing).toEqual([]);
   });

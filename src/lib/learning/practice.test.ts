@@ -66,9 +66,9 @@ describe('scoring the assessment', () => {
     expect(result.practice).toEqual(['ARG']);
   });
 
-  it('scores French Guiana apart', () => {
-    const result = scoreAssessment(countries, [...all(), { part: 'complete', id: FRENCH_GUIANA, right: false }]);
-    expect(result).toMatchObject({ territory: false, accuracy: 1, asked: 12 });
+  it('scores a territory apart', () => {
+    const result = scoreAssessment(countries, [...all(), { part: 'complete', id: FRENCH_GUIANA, right: false }], FRENCH_GUIANA);
+    expect(result).toMatchObject({ territory: { id: FRENCH_GUIANA, right: false }, accuracy: 1, asked: 12 });
   });
 });
 

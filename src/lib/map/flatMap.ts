@@ -55,12 +55,17 @@ export interface MapLabel {
   /** Extra screen offset, for labels the neighbors crowd. */
   dx?: number;
   dy?: number;
+  /** Half the height of what it names, in map units: when that is tiny on screen, the name goes just below instead of on top. */
+  halfHeight?: number;
   /** Small sky-blue capitals (a signpost such as "Up next") instead of a country name. */
   accent?: boolean;
   /** Letter height in map units: a word drawn large in the title font, growing with the map (Learn's memory words). */
   size?: number;
   alpha?: number;
 }
+
+/** A place less than twice this tall on screen (px) would be hidden by its own name. */
+const TINY_HALF = 12;
 
 /** A smooth move to a new view: zoom eases in log space, the middle moves in map units. */
 interface Flight {
@@ -95,6 +100,8 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 
 export class FlatMapView {
   readonly map: MapData;
+  /** The closest zoom. Learn goes closer than the quiz, to show Europe's smallest countries. */
+  maxZoom = MAX_ZOOM;
   /** Country border and coastline widths, in screen pixels. */
   lines = { border: 0.7, coast: 0.65 };
   private readonly context: CanvasRenderingContext2D;
@@ -270,7 +277,7 @@ export class FlatMapView {
     this.flight = null;
     const [mapX, mapY] = this.toMap(screenX, screenY);
     this.anchor = { screenX, screenY, mapX, mapY };
-    this.targetZoom = clamp(this.targetZoom * Math.exp(-deltaY * ZOOM_SENSITIVITY), MIN_ZOOM, MAX_ZOOM);
+    this.targetZoom = clamp(this.targetZoom * Math.exp(-deltaY * ZOOM_SENSITIVITY), MIN_ZOOM, this.maxZoom);
     if (this.reducedMotion) this.applyZoom(this.targetZoom);
   }
 
@@ -280,7 +287,7 @@ export class FlatMapView {
     this.flight = null;
     const [mapX, mapY] = this.toMap(screenX, screenY);
     this.anchor = { screenX, screenY, mapX, mapY };
-    this.targetZoom = clamp(this.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+    this.targetZoom = clamp(this.zoom * factor, MIN_ZOOM, this.maxZoom);
     this.applyZoom(this.targetZoom);
   }
 
@@ -303,7 +310,7 @@ export class FlatMapView {
     const boxWidth = Math.max(1, box.x1 - box.x0);
     const boxHeight = Math.max(1, box.y1 - box.y0);
     const scale = Math.min((area.x1 - area.x0) / boxWidth, (area.y1 - area.y0) / boxHeight) * padding;
-    const zoom = clamp(scale / this.baseScale, MIN_ZOOM, MAX_ZOOM);
+    const zoom = clamp(scale / this.baseScale, MIN_ZOOM, this.maxZoom);
     const screenX = (area.x0 + area.x1) / 2;
     const screenY = (area.y0 + area.y1) / 2;
     const [mapX, mapY] = this.toMap(screenX, screenY);
@@ -522,7 +529,9 @@ export class FlatMapView {
         const [x, y] = this.toScreen(label.x, label.y);
         c.font = label.accent ? `500 11px ${this.monoFont}` : this.labelFont;
         const text = label.accent ? label.text.toUpperCase() : label.text;
-        return { label, text, font: c.font, x: x + (label.dx ?? 0), y: y + (label.dy ?? 0), w: c.measureText(text).width + 6 };
+        const half = (label.halfHeight ?? Infinity) * this.scale;
+        const below = !label.dy && half < TINY_HALF ? Math.max(21, half + 12) : 0;
+        return { label, text, font: c.font, x: x + (label.dx ?? 0), y: y + (label.dy ?? 0) + below, w: c.measureText(text).width + 6 };
       })
       .sort((a, b) => a.y - b.y);
     for (const item of items) {

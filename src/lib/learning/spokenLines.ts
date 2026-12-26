@@ -4,7 +4,7 @@
  * them. A clip is named after its exact text, so a reworded line has no clip
  * (and is only shown, not heard) until it is recorded again.
  */
-import { FRENCH_GUIANA, type Narration, type RegionScript } from './scripts.ts';
+import { FRENCH_GUIANA, type Narration, type RegionScript } from './scripts/types.ts';
 
 /** Openings said together with the line under them. */
 const LEAD = /^[^.!?<]{1,24}!$/;
@@ -22,7 +22,9 @@ export const forVoice = (text: string): string =>
   plain(text)
     .replace(/LARGE-entINA/g, 'Large-en-teena')
     .replace(/BOWL-ivia/g, 'Bowlivia')
-    .replace(/\b(BIG|LARGE|UNDER|GATEWAY)\b/g, (word) => word.toLowerCase())
+    .replace(/\b(BIG|LARGE|UNDER|GATEWAY|COLD|STONE|OVER)\b/g, (word) => word.toLowerCase())
+    .replace(/World War II/g, 'World War Two')
+    .replace(/0-0/g, 'nil-nil')
     .replace(/’/g, "'");
 
 /** The clip's file name, without its extension: the first words, and a checksum of the whole line. */
@@ -45,6 +47,7 @@ export function spokenLines(script: RegionScript, nameOf: (id: string) => string
     for (const step of steps) {
       if (step.kind === 'narrate') narrate(step);
       else if (step.kind === 'recall') [step.prompt, step.right, withoutLead(step.wrong)].forEach((l) => lines.add(l));
+      else if (step.kind === 'order') lines.add(step.prompt);
       else for (const q of [...step.questions, ...(step.extra ?? [])]) lines.add(q.prompt ?? findPrompt(nameOf(q.id)));
     }
   }

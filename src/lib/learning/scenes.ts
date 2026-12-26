@@ -1,7 +1,8 @@
 /**
  * The drawings a written lesson lays over the map: memory words, traced
  * borders, arrows, the Amazon, Chile as a chili pepper, Bolivia's bowl, Machu
- * Picchu, the equator. Everything is in map units, so it moves and zooms with
+ * Picchu, the equator, and small pictures and words beside the map (pictures
+ * themselves are in pictures.ts). Everything is in map units, so it moves and zooms with
  * the map. (The Andes in 3D are in #lib/map/terrain.ts.)
  */
 import type { MapData } from '#lib/map/mapData.ts';
@@ -9,7 +10,8 @@ import type { MapLabel, MapOverlay, Rect } from '#lib/map/flatMap.ts';
 import type { MapPalette, ThemeName } from '#lib/map/palette.ts';
 import { COUNTRY_BY_ID } from '#lib/countries.ts';
 import type { LearnMap } from './learnMap.ts';
-import { FRENCH_GUIANA, type Drawing } from './scripts.ts';
+import { PICTURE_SIZE, PICTURES } from './pictures.ts';
+import { FRENCH_GUIANA, type Drawing, type Side } from './scripts/types.ts';
 import { labelOf } from './teaching.ts';
 
 const COLORS = {
@@ -118,14 +120,14 @@ export function stripes(box: Rect, gap: number): Path2D {
 }
 
 /** An arrow that grows from one point to another, bowed upward (or to the right) so it clears the names at each end. */
-function arrow(from: Point, to: Point, t: number, color: string, bow = 0): MapOverlay[] {
+function arrow(from: Point, to: Point, t: number, color: string, bow = 0, unit = 1): MapOverlay[] {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  if (length * t < 1) return [];
+  if (length * t < unit) return [];
   // Square to the line, on whichever side faces up and right.
   let side: Point = [(to[1] - from[1]) / length, -(to[0] - from[0]) / length];
   if (side[0] - side[1] < 0) side = [-side[0], -side[1]];
   const at = (u: number): Point => {
-    const out = 4 * bow * u * (1 - u) + (bow && 3);
+    const out = (4 * bow * u * (1 - u) + (bow && 3)) * unit;
     return [from[0] + (to[0] - from[0]) * u + side[0] * out, from[1] + (to[1] - from[1]) * u + side[1] * out];
   };
   const steps = Array.from({ length: 21 }, (_, i) => at((i / 20) * t));
@@ -134,7 +136,7 @@ function arrow(from: Point, to: Point, t: number, color: string, bow = 0): MapOv
   for (const point of steps.slice(1)) shaft.lineTo(...point);
   const [x, y] = steps[20];
   const angle = Math.atan2(y - steps[17][1], x - steps[17][0]);
-  const wing = 3.2;
+  const wing = 3.2 * unit;
   const head = new Path2D();
   head.moveTo(x - Math.cos(angle - 0.5) * wing, y - Math.sin(angle - 0.5) * wing);
   head.lineTo(x, y);
@@ -215,6 +217,30 @@ function bowl(box: Rect, age: number, colors: (typeof COLORS)[ThemeName]): MapOv
   ];
 }
 
+/* ---------- names ---------- */
+
+/** Countries whose far-off parts pull the map's usual label point away from the part a lesson shows. */
+const NAMED_IN_FOCUS = new Set(['FRA', 'RUS']);
+
+/** Where a country's name goes, and where arrows to it point. */
+function namePoint(id: string, map: MapData, learnMap: LearnMap): Point {
+  const { index } = COUNTRY_BY_ID.get(id)!;
+  const focus = learnMap.focus[index];
+  return NAMED_IN_FOCUS.has(id) && focus ? [(focus.x0 + focus.x1) / 2, (focus.y0 + focus.y1) / 2] : map.countries[index].label;
+}
+
+/** A country's name on the map. */
+export function countryLabel(id: string, map: MapData, learnMap: LearnMap): MapLabel {
+  const [x, y] = namePoint(id, map, learnMap);
+  const side = landSide(id, map);
+  return { x, y, text: labelOf(id), ...(side < SMALL ? { halfHeight: side / 2 } : {}) };
+}
+
+/** Countries under this size (see `landSide`; Bhutan is just under it) can be hidden by their own names. */
+const SMALL = 5;
+/** How wide a country's land would be if it were one square, in map units. */
+export const landSide = (id: string, map: MapData): number => Math.sqrt(map.countries[COUNTRY_BY_ID.get(id)!.index].area) * (map.width / (2 * Math.PI));
+
 /* ---------- building a drawing ---------- */
 
 export interface SceneTools {
@@ -222,21 +248,51 @@ export interface SceneTools {
   learnMap: LearnMap;
   theme: ThemeName;
   palette: MapPalette;
+  /** What the lesson keeps in view, which sets the size of drawings and where the ones beside the map go. */
+  view: Rect;
 }
+
+/** The height of South America's view (map units), which drawings were first sized for. */
+const SIZED_FOR = 203;
+/** How much smaller or larger drawings should be in a view, to look the same size on screen. */
+function unitOf(view: Rect): number {
+  return Math.max(view.y1 - view.y0, (view.x1 - view.x0) / 1.6) / SIZED_FOR;
+}
+const TINTS = { yellow: '#f2c230', orange: '#ec8a3d', green: '#58a877' } as const;
 
 const EARTH_RADIUS_KM = 6371;
 /** "8.5M km²". */
 const areaText = (steradians: number) => `${((steradians * EARTH_RADIUS_KM ** 2) / 1e6).toFixed(1)}M km²`;
 
-export function buildScene(drawing: Drawing, { map, learnMap, theme, palette }: SceneTools): Scene {
+export function buildScene(drawing: Drawing, { map, learnMap, theme, palette, view }: SceneTools): Scene {
   const c = COLORS[theme];
   const { andes, amazon, equator, places, chile } = learnMap.landmarks;
   const indexOf = (id: string) => COUNTRY_BY_ID.get(id)!.index;
   const level = map.levels[1] ?? map.levels[0];
   const shapeOf = (id: string) => (id === FRENCH_GUIANA ? learnMap.frenchGuiana : level.fills[indexOf(id)]);
-  const boxOf = (id: string) => learnMap.focus[indexOf(id)]!;
-  const middleOf = (id: string): Point => (id === FRENCH_GUIANA ? places.frenchGuiana : map.countries[indexOf(id)].label);
-  const nameLabel = (id: string, alpha = 1): MapLabel => ({ x: middleOf(id)[0], y: middleOf(id)[1], text: id === FRENCH_GUIANA ? 'French Guiana' : labelOf(id), alpha });
+  const boxOf = (id: string): Rect => {
+    const [x0, y0, x1, y1] = map.countries[indexOf(id)].bbox;
+    return learnMap.focus[indexOf(id)] ?? { x0, y0, x1, y1 };
+  };
+  const unit = unitOf(view);
+  /** A place for something `width` by `height` beside the map, level with a country, and the line joining them. */
+  const beside = (id: string, width: number, height: number, side?: Side, joinMiddle = false): { box: Rect; leader: MapOverlay[] } => {
+    const [x, y] = middleOf(id);
+    const left = side ? side === 'left' : x - view.x0 < view.x1 - x;
+    const x0 = left ? view.x0 - 7 * unit - width : view.x1 + 7 * unit;
+    // Within the view's own height, unless it is taller than that.
+    const top = Math.max(view.y0, Math.min(view.y1 - height, y - height / 2));
+    const y0 = view.y1 - view.y0 < height ? (view.y0 + view.y1 - height) / 2 : top;
+    const box = { x0, x1: x0 + width, y0, y1: y0 + height };
+    const line = new Path2D();
+    line.moveTo(left ? box.x1 : box.x0, joinMiddle ? (y0 + box.y1) / 2 : Math.max(y0, Math.min(box.y1, y)));
+    line.lineTo(x, y);
+    const dot = new Path2D();
+    dot.arc(x, y, unit, 0, Math.PI * 2);
+    return { box, leader: [{ path: line, color: palette.ink, width: 1.2 }, { path: dot, fill: palette.ink }] };
+  };
+  const middleOf = (id: string): Point => (id === FRENCH_GUIANA ? places.frenchGuiana : namePoint(id, map, learnMap));
+  const nameLabel = (id: string, alpha = 1): MapLabel => (id === FRENCH_GUIANA ? { x: middleOf(id)[0], y: middleOf(id)[1], text: 'French Guiana', alpha } : { ...countryLabel(id, map, learnMap), alpha });
 
   switch (drawing.draw) {
     case 'word': {
@@ -276,12 +332,12 @@ export function buildScene(drawing: Drawing, { map, learnMap, theme, palette }: 
     case 'arrow': {
       const from = middleOf(drawing.from);
       const to = middleOf(drawing.to);
-      return { length: 1100, at: (age) => ({ labels: [], overlays: arrow(from, to, between(age, 200, 1100), palette.ink, 7) }) };
+      return { length: 1100, at: (age) => ({ labels: [], overlays: arrow(from, to, between(age, 200, 1100), palette.ink, 7, unit) }) };
     }
     case 'sizes':
       return still({
         overlays: [],
-        labels: drawing.ids.map((id) => ({ ...nameLabel(id), text: areaText(map.countries[indexOf(id)].area) })),
+        labels: drawing.ids.map((id) => ({ ...nameLabel(id), halfHeight: undefined, text: areaText(map.countries[indexOf(id)].area) })),
       });
     case 'coast': {
       const { ids, seas } = drawing;
@@ -295,6 +351,81 @@ export function buildScene(drawing: Drawing, { map, learnMap, theme, palette }: 
           overlays: [{ path: level.coast, clip: land, color: palette.target, width: age < 1800 ? 8 + 5 * Math.sin((age / 1800) * Math.PI * 3) : 8 }],
         }),
       };
+    }
+    case 'picture': {
+      const width = 54 * unit;
+      const scale = width / PICTURE_SIZE.width;
+      const { box, leader } = beside(drawing.of, width, PICTURE_SIZE.height * scale, drawing.side);
+      const place = new DOMMatrix([scale, 0, 0, scale, box.x0, box.y0]);
+      const at = (d: string) => {
+        const path = new Path2D();
+        path.addPath(new Path2D(d), place);
+        return path;
+      };
+      const card = at(`M0 0H${PICTURE_SIZE.width}V${PICTURE_SIZE.height}H0Z`);
+      return still({
+        frame: { ...box, y1: box.y1 + 8 * unit },
+        labels: [{ x: (box.x0 + box.x1) / 2, y: box.y1, dy: 12, text: drawing.caption }],
+        overlays: [
+          ...leader,
+          ...PICTURES[drawing.name].map(({ d, fill, line, width: lineWidth }) => ({ path: at(d), fill, color: line, width: lineWidth, clip: card })),
+          // Softer in the dark theme, so it doesn't glare.
+          ...(theme === 'dark' ? [{ path: card, fill: 'rgba(16,22,30,.22)' }] : []),
+          { path: card, color: palette.ink, width: 1 },
+        ],
+      });
+    }
+    case 'sign': {
+      const { big, small, of, side } = drawing;
+      // Long words are set smaller, so none pushes the map aside.
+      const size = Math.min(13, 100 / big.length) * unit;
+      const smallSize = size * 0.55;
+      const width = Math.max(big.length * size, (small ?? '').length * smallSize) * 0.74;
+      const { box, leader } = beside(of, width, size * 2, side, true);
+      const x = (box.x0 + box.x1) / 2;
+      const y = (box.y0 + box.y1) / 2;
+      const labels: MapLabel[] = [{ x, y, text: big, size }];
+      if (small) labels.push({ x, y: y + (size + smallSize) * 0.64, text: small, size: smallSize });
+      return still({ overlays: leader, labels, frame: box });
+    }
+    case 'route': {
+      const { ids } = drawing;
+      const STEP = 750;
+      const length = STEP * (ids.length - 1) + 300;
+      return {
+        length,
+        at: (age) => ({
+          labels: ids.map((id, i) => nameLabel(id, between(age, (i - 1) * STEP, i * STEP))),
+          overlays: ids.slice(1).flatMap((id, i) => arrow(middleOf(ids[i]), middleOf(id), between(age, i * STEP, (i + 1) * STEP), palette.ink, 4, unit)),
+        }),
+      };
+    }
+    case 'tags':
+      return still({ overlays: [], labels: Object.entries(drawing.tags).map(([id, text]) => ({ x: middleOf(id)[0], y: middleOf(id)[1], text, size: 13 * unit })) });
+    case 'tint':
+      return still({
+        overlays: drawing.ids.map((id) => ({ path: shapeOf(id), fill: TINTS[drawing.color], color: palette.coast, width: 1, alpha: 0.85 })),
+        labels: drawing.unnamed ? [] : drawing.ids.map((id) => nameLabel(id)),
+      });
+    case 'equator-line': {
+      const y = places.equator[1];
+      const x0 = view.x0 - 12 * unit;
+      const x1 = view.x1 + 12 * unit;
+      return {
+        length: 1500,
+        at: (age) => {
+          const line = new Path2D();
+          line.moveTo(x0, y);
+          line.lineTo(x0 + (x1 - x0) * between(age, 0, 1500), y);
+          return { labels: [{ x: x0 + 14 * unit, y, dy: -10, text: 'Equator' }], overlays: [{ path: line, color: palette.target, width: 2.5 }] };
+        },
+        frame: { x0, x1, y0: Math.min(view.y0, y), y1: Math.max(view.y1, y) },
+      };
+    }
+    case 'mongol-empire': {
+      const land = new Path2D();
+      for (const fill of level.fills) land.addPath(fill);
+      return still({ labels: [], overlays: [{ path: learnMap.landmarks.mongolEmpire, clip: land, fill: TINTS.orange, alpha: 0.45 }] });
     }
     case 'andes':
       return still({

@@ -1,6 +1,7 @@
 <script lang="ts">
   /** How a written lesson's final assessment went. */
   import type { AssessmentResult, Part } from '#lib/learning/practice.ts';
+  import { TERRITORIES } from '#lib/learning/scripts.ts';
   import { listOf, nameOf } from '#lib/learning/teaching.ts';
 
   interface Props {
@@ -56,10 +57,13 @@
       <dt>Review on</dt>
       <dd>{date}</dd>
     </div>
-    <div>
-      <dt>French Guiana</dt>
-      <dd>{result.territory === null ? 'Left blank' : result.territory ? 'Named correctly' : 'Missed'} <small>scored on its own</small></dd>
-    </div>
+    {#if result.territory}
+      {@const { id, right } = result.territory}
+      <div>
+        <dt>{TERRITORIES[id].name}</dt>
+        <dd>{right === null ? 'Left blank' : right ? 'Named correctly' : 'Missed'} <small>scored on its own</small></dd>
+      </div>
+    {/if}
   </dl>
 </section>
 

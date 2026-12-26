@@ -45,7 +45,6 @@
     reviewPool,
     slipping,
     suggestRegion,
-    teachingOrder,
     type LearnGeo,
   } from '#lib/learning/course.ts';
   import { loadLearnMap, type LearnMap } from '#lib/learning/learnMap.ts';
@@ -53,8 +52,8 @@
   import { CONTINENT_NAMES, CONTINENT_ORDER, LABEL_NUDGE, type LearnContinent, type LearnRegion } from '#lib/learning/regions.ts';
   import { bordersText, cueFor, labelOf, listOf, nameOf, pairNote } from '#lib/learning/teaching.ts';
   import type { AssessmentResult } from '#lib/learning/practice.ts';
-  import { buildScene, stripes, type Scene } from '#lib/learning/scenes.ts';
-  import { FRENCH_GUIANA, SCRIPTS, type Drawing } from '#lib/learning/scripts.ts';
+  import { buildScene, countryLabel, landSide, stripes, type Scene } from '#lib/learning/scenes.ts';
+  import { FRENCH_GUIANA, SCRIPTS, isTerritory, type Drawing } from '#lib/learning/scripts.ts';
   import type { RippleAnchor } from '#lib/map/effects.ts';
   import type { MapLabel, MapOverlay, Rect } from '#lib/map/flatMap.ts';
   import { loadMapData, loadMapDetail, type MapData } from '#lib/map/mapData.ts';
@@ -134,7 +133,7 @@
   let map: MapData;
   let learnMap: LearnMap;
   let matcher: NameMatcher;
-  /** Also knows French Guiana, which a written lesson may ask to be named. */
+  /** Also knows the territories a written lesson may ask to be named. */
   let lessonMatcher: NameMatcher;
   let near: Map<string, Set<string>>;
   const palette = $derived(PALETTES[theme]);
@@ -143,7 +142,6 @@
   const inCourse = new Set(COURSE_COUNTRIES);
   const geo: LearnGeo = {
     neighbors: (id) => (COUNTRY_BY_ID.get(id)?.neighbors ?? []).filter((n) => inCourse.has(n)),
-    area: (id) => map.countries[indexOf(id)].area,
     center: (id) => map.countries[indexOf(id)].label,
   };
 
@@ -216,7 +214,20 @@
     x1: Math.max(...boxes.map((b) => b.x1)),
     y1: Math.max(...boxes.map((b) => b.y1)),
   });
-  const boxOf = (ids: readonly string[]) => union(ids.map((id) => learnMap.focus[indexOf(id)]!));
+  /** What a place's close-up frames. French Guiana is always inside its region's view, and other territories have no close-up of their own. */
+  function placeBox(id: string): Rect[] {
+    if (id === FRENCH_GUIANA) return [];
+    const { focus } = learnMap;
+    const [x0, y0, x1, y1] = map.countries[indexOf(id)].bbox;
+    return [focus[indexOf(id)] ?? { x0, y0, x1, y1 }];
+  }
+  /** The least height of map (map units) a lesson zooms in to, so a tiny country keeps some of its surroundings. */
+  const CLOSEST = 12;
+  function atLeast(box: Rect, height: number): Rect {
+    const grow = Math.max(0, height - (box.y1 - box.y0)) / 2;
+    return { x0: box.x0 - grow, x1: box.x1 + grow, y0: box.y0 - grow, y1: box.y1 + grow };
+  }
+  const boxOf = (ids: readonly string[]) => union(ids.flatMap(placeBox));
   const scaleFor = (box: Rect, padding: number) => {
     const r = room();
     return Math.min((r.x1 - r.x0) / Math.max(1, box.x1 - box.x0), (r.y1 - r.y0) / Math.max(1, box.y1 - box.y0)) * padding;
@@ -271,9 +282,10 @@
 
   /** What the map shows now, for the 3D view to copy. */
   let look: { marks: Map<number, Mark>; quiet: Set<number> } = { marks: new Map(), quiet: new Set() };
-  /** French Guiana is drawn as part of France, so its marks are painted separately. */
-  let guianaMark: Mark | null = null;
-  let guianaStriped = false;
+  /** The place the region's script teaches that is not a country. Its marks are painted separately, striped. */
+  const territory = () => (lesson?.region ? SCRIPTS[lesson.region.id]?.territory : undefined);
+  let territoryMark: Mark | null = null;
+  let territoryStriped = false;
 
   /** A box around French Guiana that holds no other part of France. */
   function guianaBox(): Rect {
@@ -281,15 +293,18 @@
     return { x0: x - 9, x1: x + 9, y0: y - 9, y1: y + 9 };
   }
 
-  function guianaOverlays(): MapOverlay[] {
-    if (mode !== 'lesson' || !(guianaMark || guianaStriped)) return [];
-    const path = learnMap.frenchGuiana;
-    const box = guianaBox();
+  function territoryOverlays(): MapOverlay[] {
+    const id = territory();
+    if (mode !== 'lesson' || !id || !(territoryMark || territoryStriped)) return [];
+    const path = id === FRENCH_GUIANA ? learnMap.frenchGuiana : (map.levels[1] ?? map.levels[0]).fills[indexOf(id)];
+    const box = id === FRENCH_GUIANA ? guianaBox() : placeBox(id)[0];
+    // Closer stripes and shorter dashes on a small territory.
+    const scale = Math.min(1.5, (box.x1 - box.x0) / 18);
     return [
-      ...(guianaMark ? [{ path, fill: markFill(palette, guianaMark) }] : []),
+      ...(territoryMark ? [{ path, fill: markFill(palette, territoryMark) }] : []),
       // Stripes and a dashed edge: this one is not a country.
-      { path: stripes(box, 1.8), clip: path, color: palette.coast, width: 1, alpha: 0.7 },
-      { path, color: palette.ink, width: 1.4, dash: [1.2, 0.8] },
+      { path: stripes(box, 1.8 * scale), clip: path, color: palette.coast, width: 1, alpha: 0.7 },
+      { path, color: palette.ink, width: 1.4, dash: [1.2 * scale, 0.8 * scale] },
     ];
   }
 
@@ -310,7 +325,10 @@
     for (const country of COUNTRIES) {
       const id = country.id;
       if (!inCourse.has(id)) {
-        if (mode === 'lesson') quiet.add(country.index);
+        if (mode === 'lesson') {
+          // While a territory can be an answer, it looks like any other land.
+          if (!can.includes(id)) quiet.add(country.index);
+        }
         else marks.set(country.index, 'faint');
         continue;
       }
@@ -320,9 +338,9 @@
       } else if (answers[id]) marks.set(country.index, answers[id]);
       else if (!pool.has(id)) quiet.add(country.index);
     }
-    // While French Guiana can be an answer, it looks like any other land.
+    // French Guiana is drawn as part of France.
     if (can.includes(FRENCH_GUIANA)) quiet.delete(indexOf('FRA'));
-    guianaMark = answers[FRENCH_GUIANA] ?? null;
+    territoryMark = answers[territory() ?? ''] ?? null;
     look = { marks, quiet };
     stage.setMarks(marks);
     stage.setQuiet(quiet);
@@ -330,6 +348,7 @@
     const dotted = new Set(mode === 'lesson' ? scope.ids.map(indexOf) : []);
     stage.setDotsShown((index) => dotted.has(index));
     const clickable = new Set(can.map((id) => indexOf(id === FRENCH_GUIANA ? 'FRA' : id)));
+    stage.setPickableToo(mode === 'lesson' && territory() && territory() !== FRENCH_GUIANA ? [indexOf(territory()!)] : []);
     stage.setHoverable(mode === 'hub' ? () => false : (index) => clickable.has(index));
     drawOverlays();
   }
@@ -373,6 +392,19 @@
     return list;
   }
 
+  /** A ring around each lit country too small to notice, in a written lesson. */
+  function tinyRings(): MapOverlay[] {
+    if (mode !== 'lesson' || !player) return [];
+    const scale = scaleFor(sceneView, 0.9);
+    return scope.ids.flatMap((id) => {
+      if (look.marks.get(indexOf(id)) !== 'target' || landSide(id, map) * scale > 12) return [];
+      const { x, y } = countryLabel(id, map, learnMap);
+      const path = new Path2D();
+      path.arc(x, y, 12 / scale, 0, Math.PI * 2);
+      return [{ path, color: palette.target, width: 1.6 }];
+    });
+  }
+
   function drawOverlays(): void {
     if (!stage) return;
     const ink = palette.ink;
@@ -390,7 +422,7 @@
       // The region's own edge, crisp against the quiet land around it.
       list.push({ path: learnMap.regions.get(scope.region.id)!, color: palette.coast, width: 0.8 });
     }
-    list.push(...guianaOverlays());
+    list.push(...territoryOverlays(), ...tinyRings());
     const now = performance.now();
     const labels = [...baseLabels];
     for (const s of scenes) {
@@ -398,7 +430,10 @@
       if (alpha <= 0) continue;
       const drawn = s.scene.at(calm() ? s.scene.length : now - s.start);
       for (const overlay of drawn.overlays) list.push({ ...overlay, alpha: (overlay.alpha ?? 1) * alpha });
-      for (const item of drawn.labels) labels.push({ ...item, alpha: (item.alpha ?? 1) * alpha });
+      for (const item of drawn.labels) {
+        // A drawing may name a country that is named already.
+        if (!labels.some((l) => l.text === item.text && l.x === item.x && l.y === item.y)) labels.push({ ...item, alpha: (item.alpha ?? 1) * alpha });
+      }
     }
     stage.setOverlays(list);
     stage.setLabels(labels);
@@ -412,9 +447,8 @@
     baseLabels = [
       ...ids.map((id) => {
         if (id === FRENCH_GUIANA) return { x: learnMap.landmarks.places.frenchGuiana[0], y: learnMap.landmarks.places.frenchGuiana[1], text: 'French Guiana', dx: 52, dy: -10 };
-        const [x, y] = map.countries[indexOf(id)].label;
         const [dx, dy] = LABEL_NUDGE[id] ?? [0, 0];
-        return { x, y, text: labelOf(id), dx, dy };
+        return { ...countryLabel(id, map, learnMap), dx, dy };
       }),
       ...more,
     ];
@@ -436,13 +470,15 @@
     return Math.max(0, Math.min(1, age / SCENE_FADE, left / SCENE_FADE));
   }
 
-  const makeScene = (drawing: Drawing) => buildScene(drawing, { map, learnMap, theme, palette });
+  /** What the lesson on screen keeps in view: drawings are sized and placed to suit it. */
+  let sceneView: Rect = { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const makeScene = (drawing: Drawing) => buildScene(drawing, { map, learnMap, theme, palette, view: sceneView });
 
   /** Show exactly these drawings; ones already up carry on undisturbed. */
   function setDrawings(drawings: readonly Drawing[]): void {
     const now = performance.now();
     scenes = drawings.map((drawing) => {
-      const key = JSON.stringify(drawing);
+      const key = JSON.stringify([drawing, sceneView]);
       return scenes.find((s) => s.key === key) ?? { drawing, key, scene: makeScene(drawing), start: now };
     });
     runScenes();
@@ -535,7 +571,7 @@
     hideTerrain();
     results = null;
     testing = false;
-    guianaStriped = false;
+    territoryStriped = false;
     onCountry = null;
     nameList = null;
     answering = false;
@@ -625,7 +661,7 @@
     inView = null;
     results = null;
     progress.current = regionId;
-    const order = teachingOrder(region, geo);
+    const order = [...region.countries];
     lesson = { region, name: region.name, order, pass: passMark(order.length), continent: region.continent };
     scopeLesson();
     sinceRevisit = 0;
@@ -952,17 +988,26 @@
     void barHeight;
     untrack(fitView);
   });
-  function showView({ marks = {}, can = [], names = [], drawings = [], room: later = [], terrain: tilted = false, territory = false }: LessonView): void {
-    guianaStriped = territory;
+  function showView({ marks = {}, can = [], names = [], drawings = [], room: later = [], terrain: tilted = false, territory: striped = false, view }: LessonView): void {
+    territoryStriped = striped;
+    sceneView = atLeast(boxOf(view ?? scope.ids), CLOSEST);
     paint(marks, can);
-    label(names, territory ? [{ x: learnMap.landmarks.places.frenchGuiana[0], y: learnMap.landmarks.places.frenchGuiana[1], text: 'Territory', dx: 48, dy: -8 }] : []);
+    label(names, territoryTag(striped));
     setDrawings(drawings);
     // The whole region, plus whatever this narration's drawings need. It holds still between lines.
     const frames = [...drawings, ...later].flatMap((d) => makeScene(d).frame ?? []);
-    inView = { box: union([boxOf(scope.ids), ...frames]), padding: frames.length ? 0.96 : 0.9 };
+    inView = { box: union([sceneView, ...frames]), padding: frames.length ? 0.96 : 0.9 };
     void tick().then(fitView);
     if (tilted) void tick().then(showTerrain);
     else hideTerrain();
+  }
+
+  function territoryTag(striped: boolean): MapLabel[] {
+    const id = territory();
+    if (!striped || !id) return [];
+    if (id === FRENCH_GUIANA) return [{ x: learnMap.landmarks.places.frenchGuiana[0], y: learnMap.landmarks.places.frenchGuiana[1], text: 'Territory', dx: 48, dy: -8 }];
+    const [x, y] = map.countries[indexOf(id)].label;
+    return [{ x, y, text: 'Territory', dy: id === 'PRI' ? -18 : 0 }];
   }
 
   const host: LessonHost = {
@@ -1198,7 +1243,7 @@
       else if (onCountry) note('That’s French Guiana, part of France. Try again.');
       return;
     }
-    if (id && inCourse.has(id) && onCountry) onCountry(id, anchor);
+    if (id && onCountry && (inCourse.has(id) || (id === territory() && scriptPlaying()))) onCountry(id, anchor);
   }
 
   onMount(() => {
@@ -1217,6 +1262,7 @@
         matcher = new NameMatcher(COUNTRIES.filter((c) => c.playable));
         lessonMatcher = new NameMatcher([
           ...COUNTRIES.filter((c) => c.playable),
+          ...COUNTRIES.filter((c) => isTerritory(c.id)),
           { index: -1, name: 'French Guiana', fullName: 'French Guiana', aliases: ['French Guyana', 'Guyane', 'Guyane française'] },
         ]);
         near = regionNeighbors(geo);
@@ -1226,12 +1272,13 @@
           layout: () => ({ area: room(), avoid: [] }),
         });
         stage.setFramed(false);
+        stage.setMaxZoom(40);
         // Tiny island countries get a dot, as on the quiz map with its close-up panels closed (shown only in their region's lessons).
         stage.setIslandDots(map.countries.flatMap((c, i) => (c.globeDot ? [i] : [])));
         loadMapDetail(map, () => stage?.detailLoaded());
         status = 'ready';
         if (import.meta.env.DEV) {
-          (window as unknown as Record<string, unknown>).__learn = { stage, progress: () => progress, lesson: () => lesson, pick: (id: string) => handlePick(indexOf(id === FRENCH_GUIANA ? 'FRA' : id), { kind: 'screen', x: 0, y: 0 }) };
+          (window as unknown as Record<string, unknown>).__learn = { stage, progress: () => progress, lesson: () => lesson, player: () => player, enter, pick: (id: string) => handlePick(indexOf(id === FRENCH_GUIANA ? 'FRA' : id), { kind: 'screen', x: 0, y: 0 }) };
         }
         showHub();
         // Start on the world, then let the hub settle on its view.

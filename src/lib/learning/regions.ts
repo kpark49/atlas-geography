@@ -1,8 +1,9 @@
 /**
- * The Learn course: the world in 22 regions of up to 14 countries, in the
- * order a first-time learner meets them. Country ids are ISO 3166-1 alpha-3,
- * as in the country table. Plain data with no app imports, so the map data
- * script (scripts/build-map-data.ts) can read it too.
+ * The Learn course: the world in 20 regions of up to 15 countries, in the
+ * order of the owner's course script. Each region is a run of its lessons.
+ * Country ids are ISO 3166-1 alpha-3, as in the country table. Plain data with
+ * no app imports, so the map data script (scripts/build-map-data.ts) can read
+ * it too.
  */
 
 export type LearnContinent = 'Africa' | 'Asia' | 'Europe' | 'N. America' | 'S. America' | 'Oceania';
@@ -11,78 +12,48 @@ export interface LearnRegion {
   id: string;
   name: string;
   continent: LearnContinent;
-  /** Country ids. South America's are in teaching order; the others are ordered by geography when a lesson starts. */
+  /** Country ids, in teaching order. */
   countries: readonly string[];
 }
 
 export const REGIONS: readonly LearnRegion[] = [
   { id: 'south-america', name: 'South America', continent: 'S. America', countries: ['BRA', 'ARG', 'PRY', 'URY', 'CHL', 'BOL', 'PER', 'ECU', 'COL', 'VEN', 'GUY', 'SUR'] },
-  { id: 'north-central-america', name: 'North & Central America', continent: 'N. America', countries: ['CAN', 'USA', 'MEX', 'GTM', 'BLZ', 'HND', 'SLV', 'NIC', 'CRI', 'PAN'] },
-  { id: 'caribbean', name: 'Caribbean', continent: 'N. America', countries: ['CUB', 'JAM', 'HTI', 'DOM', 'BHS', 'TTO', 'BRB', 'LCA', 'VCT', 'GRD', 'ATG', 'DMA', 'KNA'] },
-  { id: 'western-europe', name: 'Western Europe', continent: 'Europe', countries: ['GBR', 'IRL', 'FRA', 'BEL', 'NLD', 'LUX', 'DEU', 'CHE', 'AUT', 'LIE', 'MCO'] },
-  { id: 'northern-europe', name: 'Northern Europe', continent: 'Europe', countries: ['ISL', 'NOR', 'SWE', 'FIN', 'DNK', 'EST', 'LVA', 'LTU'] },
-  { id: 'southern-europe', name: 'Southern Europe', continent: 'Europe', countries: ['PRT', 'ESP', 'AND', 'ITA', 'SMR', 'VAT', 'MLT', 'GRC'] },
-  { id: 'central-eastern-europe', name: 'Central & Eastern Europe', continent: 'Europe', countries: ['POL', 'CZE', 'SVK', 'HUN', 'ROU', 'MDA', 'UKR', 'BLR', 'RUS'] },
-  { id: 'balkans', name: 'The Balkans', continent: 'Europe', countries: ['SVN', 'HRV', 'BIH', 'SRB', 'MNE', 'XKX', 'MKD', 'ALB', 'BGR'] },
-  { id: 'levant-turkey', name: 'Levant & Turkey', continent: 'Asia', countries: ['TUR', 'CYP', 'SYR', 'LBN', 'ISR', 'PSE', 'JOR', 'IRQ'] },
-  { id: 'arabia-iran', name: 'Arabia & Iran', continent: 'Asia', countries: ['SAU', 'YEM', 'OMN', 'ARE', 'QAT', 'KWT', 'BHR', 'IRN'] },
-  { id: 'north-africa', name: 'North Africa', continent: 'Africa', countries: ['MAR', 'DZA', 'TUN', 'LBY', 'EGY', 'SDN', 'MRT'] },
-  { id: 'east-africa', name: 'East Africa', continent: 'Africa', countries: ['ETH', 'ERI', 'DJI', 'SOM', 'KEN', 'UGA', 'TZA', 'RWA', 'BDI', 'SSD', 'MDG', 'COM', 'MUS', 'SYC'] },
-  { id: 'southern-africa', name: 'Southern Africa', continent: 'Africa', countries: ['AGO', 'ZMB', 'MWI', 'MOZ', 'ZWE', 'BWA', 'NAM', 'ZAF', 'LSO', 'SWZ'] },
-  { id: 'west-africa-coast', name: 'West Africa · Atlantic', continent: 'Africa', countries: ['SEN', 'GMB', 'GNB', 'GIN', 'SLE', 'LBR', 'CIV', 'CPV'] },
-  { id: 'west-africa-interior', name: 'West Africa · Interior', continent: 'Africa', countries: ['MLI', 'BFA', 'NER', 'GHA', 'TGO', 'BEN', 'NGA'] },
-  { id: 'central-africa', name: 'Central Africa', continent: 'Africa', countries: ['TCD', 'CAF', 'CMR', 'GNQ', 'GAB', 'COG', 'COD', 'STP'] },
-  { id: 'caucasus-central-asia', name: 'Caucasus & Central Asia', continent: 'Asia', countries: ['GEO', 'ARM', 'AZE', 'KAZ', 'UZB', 'TKM', 'KGZ', 'TJK'] },
-  { id: 'south-asia', name: 'South Asia', continent: 'Asia', countries: ['AFG', 'PAK', 'IND', 'NPL', 'BTN', 'BGD', 'LKA', 'MDV'] },
-  { id: 'east-asia', name: 'East Asia', continent: 'Asia', countries: ['CHN', 'MNG', 'JPN', 'PRK', 'KOR', 'TWN'] },
-  { id: 'southeast-asia', name: 'Southeast Asia', continent: 'Asia', countries: ['MMR', 'THA', 'LAO', 'KHM', 'VNM', 'MYS', 'SGP', 'BRN', 'IDN', 'PHL', 'TLS'] },
-  { id: 'australasia-melanesia', name: 'Australia & Melanesia', continent: 'Oceania', countries: ['AUS', 'NZL', 'PNG', 'SLB', 'VUT', 'FJI'] },
-  { id: 'micronesia-polynesia', name: 'Micronesia & Polynesia', continent: 'Oceania', countries: ['PLW', 'FSM', 'MHL', 'NRU', 'KIR', 'WSM', 'TON', 'TUV'] },
+  { id: 'north-central-america', name: 'North & Central America', continent: 'N. America', countries: ['CAN', 'USA', 'MEX', 'PAN', 'CRI', 'NIC', 'HND', 'GTM', 'BLZ', 'SLV'] },
+  { id: 'caribbean', name: 'Caribbean', continent: 'N. America', countries: ['CUB', 'BHS', 'JAM', 'HTI', 'DOM', 'KNA', 'ATG', 'DMA', 'LCA', 'VCT', 'GRD', 'TTO', 'BRB'] },
+  { id: 'western-central-europe', name: 'Western & Central Europe', continent: 'Europe', countries: ['GBR', 'IRL', 'FRA', 'ESP', 'PRT', 'DEU', 'NLD', 'BEL', 'DNK', 'CHE', 'ITA', 'AUT'] },
+  { id: 'small-countries-europe', name: 'Small Countries of Europe', continent: 'Europe', countries: ['MLT', 'VAT', 'SMR', 'MCO', 'AND', 'LUX', 'LIE'] },
+  { id: 'nordics-baltics', name: 'Nordics & Baltics', continent: 'Europe', countries: ['NOR', 'SWE', 'FIN', 'ISL', 'EST', 'LVA', 'LTU'] },
+  { id: 'eastern-europe', name: 'Eastern Europe', continent: 'Europe', countries: ['POL', 'CZE', 'BLR', 'UKR', 'RUS', 'SVN', 'SVK', 'HRV', 'BIH', 'HUN'] },
+  { id: 'southeastern-europe', name: 'Southeastern Europe', continent: 'Europe', countries: ['ROU', 'SRB', 'BGR', 'MDA', 'ALB', 'MNE', 'XKX', 'MKD', 'GRC'] },
+  { id: 'turkey-middle-east', name: 'Turkey & the Middle East', continent: 'Asia', countries: ['TUR', 'CYP', 'GEO', 'AZE', 'ARM', 'ISR', 'PSE', 'LBN', 'SYR', 'JOR', 'IRQ', 'IRN'] },
+  { id: 'arabian-peninsula', name: 'Arabian Peninsula', continent: 'Asia', countries: ['SAU', 'KWT', 'BHR', 'QAT', 'ARE', 'YEM', 'OMN'] },
+  { id: 'the-stans', name: 'The Stans', continent: 'Asia', countries: ['KAZ', 'UZB', 'KGZ', 'TKM', 'TJK', 'AFG'] },
+  { id: 'indian-subcontinent', name: 'South Asia', continent: 'Asia', countries: ['IND', 'PAK', 'NPL', 'BTN', 'BGD', 'LKA', 'MDV'] },
+  { id: 'east-asia', name: 'East Asia', continent: 'Asia', countries: ['CHN', 'MNG', 'PRK', 'KOR', 'TWN', 'JPN'] },
+  { id: 'southeast-asia', name: 'Southeast Asia', continent: 'Asia', countries: ['MMR', 'THA', 'LAO', 'VNM', 'KHM', 'MYS', 'IDN', 'PHL', 'SGP', 'BRN', 'TLS'] },
+  { id: 'oceania', name: 'Oceania', continent: 'Oceania', countries: ['AUS', 'NZL', 'PNG', 'PLW', 'FSM', 'MHL', 'SLB', 'KIR', 'TUV', 'NRU', 'VUT', 'FJI', 'WSM', 'TON'] },
+  { id: 'north-africa-sahara', name: 'North Africa', continent: 'Africa', countries: ['MAR', 'DZA', 'TUN', 'LBY', 'EGY', 'MRT', 'MLI'] },
+  { id: 'west-africa', name: 'West Africa', continent: 'Africa', countries: ['SEN', 'GMB', 'CPV', 'GNB', 'GIN', 'SLE', 'LBR', 'CIV', 'BFA', 'GHA', 'TGO', 'BEN', 'NER', 'NGA'] },
+  { id: 'central-africa-horn', name: 'Central Africa & the Horn', continent: 'Africa', countries: ['TCD', 'CMR', 'SDN', 'SSD', 'CAF', 'ERI', 'ETH', 'DJI', 'SOM'] },
+  { id: 'congos-east-africa', name: 'The Congos & East Africa', continent: 'Africa', countries: ['STP', 'GNQ', 'GAB', 'COG', 'COD', 'KEN', 'UGA', 'RWA', 'BDI'] },
+  { id: 'southern-africa-islands', name: 'Southern Africa & the Islands', continent: 'Africa', countries: ['ZMB', 'ZWE', 'MOZ', 'TZA', 'MWI', 'AGO', 'NAM', 'BWA', 'ZAF', 'LSO', 'SWZ', 'MDG', 'COM', 'SYC', 'MUS'] },
 ];
 
-/** Regions whose teaching order is fixed, rather than worked out from the map. */
-export const FIXED_ORDER = new Set(['south-america']);
-
-/** The default route for a first-time learner: build outward, easy first, scattered islands last. */
-export const LEARNING_PATH: readonly string[] = [
-  'south-america',
-  'north-central-america',
-  'caribbean',
-  'western-europe',
-  'northern-europe',
-  'southern-europe',
-  'central-eastern-europe',
-  'balkans',
-  'levant-turkey',
-  'arabia-iran',
-  'north-africa',
-  'east-africa',
-  'southern-africa',
-  'west-africa-coast',
-  'west-africa-interior',
-  'central-africa',
-  'caucasus-central-asia',
-  'south-asia',
-  'east-asia',
-  'southeast-asia',
-  'australasia-melanesia',
-  'micronesia-polynesia',
-];
+/** The default route for a first-time learner: the order of the owner's course script. */
+export const LEARNING_PATH: readonly string[] = REGIONS.map((r) => r.id);
 
 /** Regions that face each other across water, so "next to" still means something for islands. */
 export const ACROSS_WATER: readonly (readonly [string, string])[] = [
   ['caribbean', 'north-central-america'],
   ['caribbean', 'south-america'],
-  ['southern-europe', 'north-africa'],
-  ['northern-europe', 'western-europe'],
-  ['southeast-asia', 'australasia-melanesia'],
-  ['micronesia-polynesia', 'australasia-melanesia'],
-  ['micronesia-polynesia', 'southeast-asia'],
-  ['east-africa', 'arabia-iran'],
+  ['western-central-europe', 'north-africa-sahara'],
+  ['nordics-baltics', 'western-central-europe'],
+  ['southeast-asia', 'oceania'],
+  ['central-africa-horn', 'arabian-peninsula'],
 ];
 
 /** Continents in the order the course card lists them. */
-export const CONTINENT_ORDER: readonly LearnContinent[] = ['S. America', 'N. America', 'Europe', 'Africa', 'Asia', 'Oceania'];
+export const CONTINENT_ORDER: readonly LearnContinent[] = ['S. America', 'N. America', 'Europe', 'Asia', 'Oceania', 'Africa'];
 
 /** Continent names spelled out, for headings. */
 export const CONTINENT_NAMES: Record<LearnContinent, string> = {
@@ -119,7 +90,7 @@ export const FOCUS_BOX: Record<string, [[number, number], [number, number]]> = {
 };
 
 /** Archipelagos whose biggest island is not the country: their close-ups frame every island. */
-export const FOCUS_WHOLE = new Set(['IDN', 'PHL', 'JPN', 'MYS', 'NZL', 'PNG', 'SLB', 'VUT', 'FJI']);
+export const FOCUS_WHOLE = new Set(['IDN', 'PHL', 'JPN', 'MYS', 'NZL', 'PNG', 'SLB', 'VUT', 'FJI', 'CPV', 'BHS', 'GRC']);
 
 /** Map labels moved off the label point (screen pixels), where the neighbors crowd them. */
 export const LABEL_NUDGE: Record<string, [number, number]> = {

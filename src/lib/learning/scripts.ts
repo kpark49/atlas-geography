@@ -5,105 +5,20 @@
  * in course.ts alone; one with a script moves to that loop once it is finished.
  *
  * The narration here is the owner's exact wording: change it only on request.
- * This file is plain data plus types; practice.ts builds the question orders
+ * This file holds South America; the other continents are in scripts/, along
+ * with the types. It is all plain data: practice.ts builds the question orders
  * and ScriptedLesson (ui/learn) plays it.
  */
 
-/** French Guiana's id in lessons. It is asked about but is not a country, so it never enters saved progress. */
-export const FRENCH_GUIANA = 'GUF';
+import { AFRICA } from './scripts/africa.ts';
+import { ASIA } from './scripts/asia.ts';
+import { EUROPE } from './scripts/europe.ts';
+import { NORTH_AMERICA } from './scripts/northAmerica.ts';
+import { OCEANIA } from './scripts/oceania.ts';
+import { done, finds } from './scripts/parts.ts';
+import { FRENCH_GUIANA, type Drawing, type RegionScript } from './scripts/types.ts';
 
-/** A point on the flat map, in map units. */
-export type MapPoint = readonly [number, number];
-
-/** Something drawn over the map while a line is on screen (see scenes.ts). */
-export type Drawing =
-  /** A memory word: `big` prominent, `small` under or over it, with a line to `to` when it sits out at sea. */
-  | { draw: 'word'; big: string; small?: string; above?: string; at: MapPoint; size: number; to?: string }
-  /** Trace a country's border. */
-  | { draw: 'trace'; id: string }
-  /** Light up a second country for a moment, named. */
-  | { draw: 'beside'; id: string; stay?: boolean }
-  | { draw: 'arrow'; from: string; to: string }
-  /** Areas written on the countries, largest first. */
-  | { draw: 'sizes'; ids: readonly string[] }
-  /** Pick out where these countries meet the sea. */
-  | { draw: 'coast'; ids: readonly string[]; seas: readonly { name: string; at: MapPoint }[] }
-  | { draw: 'andes' | 'amazon' | 'chili' | 'bowl' | 'machu-picchu' | 'equator' | 'panama' | 'france' };
-
-export interface Beat {
-  text: string;
-  /** Countries highlighted during this line; the narration's `lit` when left out. */
-  lit?: readonly string[];
-  drawings?: readonly Drawing[];
-  /** Tilt into the 3D view of the Andes. */
-  terrain?: boolean;
-}
-
-export interface Narration {
-  kind: 'narrate';
-  title: string;
-  lit?: readonly string[];
-  beats: readonly Beat[];
-  /** The country this introduces. */
-  teaches?: string;
-}
-
-/** Find one country straight after meeting it. A hint is offered after a pause, and a miss shows it again, then asks again. */
-export interface Recall {
-  kind: 'recall';
-  id: string;
-  prompt: string;
-  right: string;
-  wrong: string;
-  /** Shown again briefly after a miss. */
-  recap: readonly Drawing[];
-}
-
-export interface PracticeQuestion {
-  id: string;
-  /** Asked as "Find Brazil." unless worded here. */
-  prompt?: string;
-}
-
-/** Find several, in random order, with no hints or memory pictures. */
-export interface Practice {
-  kind: 'practice';
-  name: string;
-  questions: readonly PracticeQuestion[];
-  /** Asked after the others, also in random order. */
-  extra?: readonly PracticeQuestion[];
-}
-
-export type LessonStep = Narration | Recall | Practice;
-
-export interface ScriptLesson {
-  name: string;
-  meet: readonly string[];
-  steps: readonly LessonStep[];
-}
-
-export interface RegionScript {
-  intro: Narration;
-  assessment: Narration;
-  assessed: string;
-  lessons: readonly ScriptLesson[];
-  feedback: {
-    right: string;
-    /** Said after a miss in practice. */
-    reminders: Readonly<Record<string, string>>;
-  };
-  final: {
-    locate: readonly string[];
-    complete: readonly string[];
-    passed: string;
-    notYet: string;
-    /** For "name this one": the countries most easily mistaken for each, likeliest first. */
-    lookalikes: Readonly<Record<string, readonly string[]>>;
-  };
-}
-
-const finds = (...ids: string[]): PracticeQuestion[] => ids.map((id) => ({ id }));
-const done = (title: string, text: string): Narration => ({ kind: 'narrate', title, beats: [{ text }] });
+export * from './scripts/types.ts';
 
 const BIG_BRAZIL: Drawing = { draw: 'word', big: 'BIG', small: 'BRAZIL', at: [331, 277], size: 24 };
 const LARGE_ENTINA: Drawing = { draw: 'word', big: 'LARGE', small: '-ENTINA', at: [365, 376], size: 13, to: 'ARG' };
@@ -116,6 +31,7 @@ const TWELVE = ['BRA', 'ARG', 'PRY', 'URY', 'CHL', 'BOL', 'PER', 'ECU', 'COL', '
 
 export const SCRIPTS: Readonly<Record<string, RegionScript>> = {
   'south-america': {
+    territory: FRENCH_GUIANA,
     intro: {
       kind: 'narrate',
       title: 'South America',
@@ -460,4 +376,9 @@ export const SCRIPTS: Readonly<Record<string, RegionScript>> = {
       },
     },
   },
+  ...NORTH_AMERICA,
+  ...EUROPE,
+  ...ASIA,
+  ...OCEANIA,
+  ...AFRICA,
 };

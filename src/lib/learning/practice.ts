@@ -4,7 +4,7 @@
  * assessment. Pure functions, so all of it is testable.
  */
 import { shuffle } from '#lib/games/quiz.ts';
-import { FRENCH_GUIANA, type Practice, type PracticeQuestion } from './scripts.ts';
+import type { Practice, PracticeQuestion } from './scripts/types.ts';
 
 /**
  * A practice's questions in random order, never the same country twice
@@ -70,15 +70,15 @@ export interface AssessmentResult {
   /** Missed, plus those answered right but at least twice as slowly as the average. */
   practice: string[];
   passed: boolean;
-  /** French Guiana in the last part, scored apart: null when it was left blank. */
-  territory: boolean | null;
+  /** The region's territory in the last part, scored apart; `right` is null when it was left blank. */
+  territory: { id: string; right: boolean | null } | null;
 }
 
 /** Share of first answers that must be right to complete the region. */
 export const PASS_ACCURACY = 0.9;
 const SLOW = 2;
 
-export function scoreAssessment(countries: readonly string[], answers: readonly PartAnswer[]): AssessmentResult {
+export function scoreAssessment(countries: readonly string[], answers: readonly PartAnswer[], territory?: string): AssessmentResult {
   const find = (part: Part, id: string) => answers.find((a) => a.part === part && a.id === id);
   const missed = countries.flatMap((id) => {
     const parts = PARTS.filter((part) => !find(part, id)?.right);
@@ -103,6 +103,6 @@ export function scoreAssessment(countries: readonly string[], answers: readonly 
     averageMs,
     practice: countries.filter((id) => missedIds.has(id) || slow(id)),
     passed: right / asked >= PASS_ACCURACY,
-    territory: find('complete', FRENCH_GUIANA)?.right ?? null,
+    territory: territory ? { id: territory, right: find('complete', territory)?.right ?? null } : null,
   };
 }

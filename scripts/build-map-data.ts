@@ -30,7 +30,7 @@ import {
 import { Delaunay } from 'd3-delaunay';
 import type { Feature, MultiLineString, Polygon, MultiPolygon, Position } from 'geojson';
 import { COUNTRY_FACTS, MERGES } from './country-table.ts';
-import { AMAZON, ANDES, CHILE, EQUATOR, PLACES } from '../src/lib/learning/landmarks.ts';
+import { AMAZON, ANDES, CHILE, EQUATOR, MONGOL_EMPIRE, PLACES } from '../src/lib/learning/landmarks.ts';
 import { FOCUS_BOX, FOCUS_WHOLE, REGIONS } from '../src/lib/learning/regions.ts';
 import { colorNeighbors } from '../src/lib/map/tones.ts';
 
@@ -681,20 +681,23 @@ function buildLandmarks(projection: GeoProjection) {
   const face = ({ x, y, height }: (typeof peaks)[number], side: -1 | 1) =>
     `M${text([x, y - height / 2])}L${text([x + side * height * 0.55, y + height / 2])}L${text([x + height * 0.1, y + height / 2])}Z`;
 
-  // A smooth closed curve through the rainforest's points (quadratics between midpoints).
-  const ring = AMAZON.map(at);
-  const middle = (i: number): Point => {
-    const [a, b] = [ring[i % ring.length], ring[(i + 1) % ring.length]];
-    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  // A smooth closed curve through an area's points (quadratics between midpoints).
+  const smoothRing = (places: readonly (readonly [number, number])[]) => {
+    const ring = places.map(at);
+    const middle = (i: number): Point => {
+      const [a, b] = [ring[i % ring.length], ring[(i + 1) % ring.length]];
+      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    };
+    return `M${text(middle(0))}${ring.map((_, i) => `Q${text(ring[(i + 1) % ring.length])} ${text(middle(i + 1))}`).join('')}Z`;
   };
-  const amazon = `M${text(middle(0))}${ring.map((_, i) => `Q${text(ring[(i + 1) % ring.length])} ${text(middle(i + 1))}`).join('')}Z`;
 
   return {
     // One entry per peak, so each can cover the one behind it.
     andes: peaks.map((peak) => ({ lit: face(peak, -1), shade: face(peak, 1) })),
     crest: crest.map(([x, y]) => [round(x, 2), round(y, 2)]),
     chile: CHILE.map((p) => at(p).map((v) => round(v, 2))),
-    amazon,
+    amazon: smoothRing(AMAZON),
+    mongolEmpire: smoothRing(MONGOL_EMPIRE),
     equator: `M${EQUATOR.map((p) => text(at(p))).join('L')}`,
     places: Object.fromEntries(Object.entries(PLACES).map(([name, place]) => [name, at(place).map((v) => round(v, 2))])),
   };

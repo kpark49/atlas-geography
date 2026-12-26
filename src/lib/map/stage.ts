@@ -39,7 +39,6 @@ const DRAG_THRESHOLD = 5;
 
 /** How long turning the globe (or panning the map) to a country takes. */
 const FOCUS_MS = 650;
-const isPlayable = (index: number) => COUNTRIES[index]?.playable ?? false;
 const isSmall = (map: MapData, index: number) => Boolean(map.countries[index]?.snap);
 
 export class MapStage {
@@ -88,6 +87,8 @@ export class MapStage {
   private quiet: ReadonlySet<number> = new Set();
   /** Which countries' dots the flat map shows (all, by default). */
   private dotShown: ((index: number) => boolean) | null = null;
+  /** Territories that can be picked for now, like countries (Learn's lessons ask about a few). */
+  private pickableToo: ReadonlySet<number> = new Set();
   /** Whether the night sky shows behind the map, and the star catalog once loaded. */
   private starsOn = false;
   private stars: StarData | null = null;
@@ -381,6 +382,16 @@ export class MapStage {
     this.syncHover();
   }
 
+  /** How far the flat map can zoom in (1 fits the whole map). */
+  setMaxZoom(zoom: number): void {
+    this.flat.maxZoom = zoom;
+  }
+
+  /** Let clicks and hovers find these territories too. */
+  setPickableToo(indexes: readonly number[]): void {
+    this.pickableToo = new Set(indexes);
+  }
+
   /**
    * Move the flat map so `box` (map units) fills the free area (or `area`), with
    * a margin (`padding` below 1). Takes `duration` ms; 0 jumps.
@@ -540,7 +551,7 @@ export class MapStage {
       const under = globe.countryAt(lonLat[0], lonLat[1]);
       let index = resolvePick({
         under,
-        underPlayable: under !== null && isPlayable(under),
+        underPlayable: under !== null && this.isPlayable(under),
         underIsSmall: under !== null && isSmall(this.map, under),
         pointer: { x, y },
         snapPoints: this.snapPoints((lon, lat) => {
@@ -558,7 +569,7 @@ export class MapStage {
     const [mapX, mapY] = this.flat.toMap(x, y);
     let index = resolvePick({
       under,
-      underPlayable: under !== null && isPlayable(under),
+      underPlayable: under !== null && this.isPlayable(under),
       underIsSmall: under !== null && isSmall(this.map, under),
       pointer: { x, y },
       snapPoints: this.snapPoints(null),
@@ -568,8 +579,12 @@ export class MapStage {
     return { index, anchor: { kind: 'place', mapX, mapY, lon: NaN, lat: NaN } };
   }
 
+  private isPlayable(index: number): boolean {
+    return (COUNTRIES[index]?.playable ?? false) || this.pickableToo.has(index);
+  }
+
   private playableOrNull(index: number | null): number | null {
-    return index !== null && isPlayable(index) ? index : null;
+    return index !== null && this.isPlayable(index) ? index : null;
   }
 
   /** Where each visible map dot is on screen. */

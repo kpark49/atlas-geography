@@ -14,7 +14,6 @@ import {
   record,
   regionNeighbors,
   suggestRegion,
-  teachingOrder,
   type LearnGeo,
 } from './course.ts';
 import { emptyProgress, learnProgressSchema } from './progress.ts';
@@ -22,10 +21,9 @@ import { REGIONS } from './regions.ts';
 import { compass, cueFor, pairNote } from './teaching.ts';
 
 const course = new Set(COURSE_COUNTRIES);
-/** Real neighbors from the country table; sizes and positions are made up, as the tests only need their order. */
+/** Real neighbors from the country table; positions are made up, as the tests only need their order. */
 const geo: LearnGeo = {
   neighbors: (id) => (COUNTRY_BY_ID.get(id)?.neighbors ?? []).filter((n) => course.has(n)),
-  area: (id) => ({ CAN: 10, USA: 9, MEX: 5 })[id as 'CAN'] ?? 1,
   center: (id) => [COUNTRY_BY_ID.get(id)!.index, 0],
 };
 const NOW = 1_800_000_000_000;
@@ -55,15 +53,26 @@ describe('suggesting a region', () => {
 
   it('finishes the region in progress before anything else', () => {
     const p = emptyProgress();
-    p.current = 'balkans';
+    p.current = 'southeastern-europe';
     meet(p, 'SRB', NOW);
-    expect(suggestRegion(p, near)?.id).toBe('balkans');
+    expect(suggestRegion(p, near)?.id).toBe('southeastern-europe');
   });
 
   it('grows outward from a finished region', () => {
     const p = emptyProgress();
     p.regions['south-america'] = { tested: true, done: true, offered: true, lesson: 0 };
     expect(suggestRegion(p, near)?.id).toBe('north-central-america');
+  });
+
+  it('follows the course script from start to finish', () => {
+    const p = emptyProgress();
+    const order: string[] = [];
+    for (let next = suggestRegion(p, near); next; next = suggestRegion(p, near)) {
+      order.push(next.id);
+      p.current = next.id;
+      p.regions[next.id] = { tested: true, done: true, offered: true, lesson: 0 };
+    }
+    expect(order).toEqual(REGIONS.map((r) => r.id));
   });
 
   it('stays within a chosen continent', () => {
@@ -74,18 +83,6 @@ describe('suggesting a region', () => {
     const p = emptyProgress();
     for (const r of REGIONS) p.regions[r.id] = { tested: true, done: true, offered: true, lesson: 0 };
     expect(suggestRegion(p, near)).toBeNull();
-  });
-});
-
-describe('teaching order', () => {
-  it('keeps South America in its written order', () => {
-    expect(teachingOrder(region('south-america'), geo)).toEqual(region('south-america').countries);
-  });
-
-  it('starts with the biggest country and walks to its neighbors', () => {
-    const order = teachingOrder(region('north-central-america'), geo);
-    expect(order.slice(0, 3)).toEqual(['CAN', 'USA', 'MEX']);
-    expect(order).toHaveLength(region('north-central-america').countries.length);
   });
 });
 
@@ -149,16 +146,16 @@ describe('the practice loop', () => {
 describe('the final check', () => {
   it('completes the region with at most one miss in a small region', () => {
     const p = emptyProgress();
-    expect(gradeFinal(p, region('balkans'), ['XKX'], NOW, () => 0)).toBe(true);
-    expect(p.regions.balkans.done).toBe(true);
+    expect(gradeFinal(p, region('southeastern-europe'), ['XKX'], NOW, () => 0)).toBe(true);
+    expect(p.regions['southeastern-europe'].done).toBe(true);
     expect(record(p, 'XKX').level).toBe(1);
     expect(record(p, 'SRB').level).toBe(3);
   });
 
   it('does not pass with two misses in a small region', () => {
     const p = emptyProgress();
-    expect(gradeFinal(p, region('balkans'), ['XKX', 'MKD'], NOW, () => 0)).toBe(false);
-    expect(p.regions.balkans?.done).toBeFalsy();
+    expect(gradeFinal(p, region('southeastern-europe'), ['XKX', 'MKD'], NOW, () => 0)).toBe(false);
+    expect(p.regions['southeastern-europe']?.done).toBeFalsy();
   });
 });
 
@@ -194,11 +191,11 @@ describe('teaching text', () => {
 describe('revisiting finished regions', () => {
   it('draws on the finished regions of the same continent only', () => {
     const p = emptyProgress();
-    p.regions['north-africa'] = { tested: true, done: true, offered: true, lesson: 0 };
+    p.regions['north-africa-sahara'] = { tested: true, done: true, offered: true, lesson: 0 };
     p.regions['south-america'] = { tested: true, done: true, offered: true, lesson: 0 };
-    const pool = finishedAround(p, region('east-africa'));
-    expect(pool).toEqual([...region('north-africa').countries]);
-    expect(finishedAround(p, region('north-africa'))).toEqual([]);
+    const pool = finishedAround(p, region('west-africa'));
+    expect(pool).toEqual([...region('north-africa-sahara').countries]);
+    expect(finishedAround(p, region('north-africa-sahara'))).toEqual([]);
   });
 
   it('asks the country due soonest, or a forgotten one first', () => {
