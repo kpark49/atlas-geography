@@ -1,5 +1,6 @@
 <script lang="ts">
   import { innerHeight, innerWidth, devicePixelRatio } from 'svelte/reactivity/window';
+  import { HIT_AREAS, type HitAreas } from '#lib/map/hitAreas.ts';
   import { IslandPanelView, type IslandPanel } from '#lib/map/islandPanels.ts';
   import type { Mark, MapPalette } from '#lib/map/palette.ts';
 
@@ -14,12 +15,14 @@
     /** Extra bottom space on very small screens, where the options card sits below. */
     bottomInset: number;
     playable: (index: number) => boolean;
+    /** How close to a dot a click must come. */
+    hitAreas?: HitAreas;
     onToggle: (panel: number) => void;
     onPick: (index: number | null, x: number, y: number) => void;
     onHover: (index: number | null) => void;
   }
 
-  let { panels, shown, open, marks, hover, palette, bottomInset, playable, onToggle, onPick, onHover }: Props = $props();
+  let { panels, shown, open, marks, hover, palette, bottomInset, playable, hitAreas = HIT_AREAS, onToggle, onPick, onHover }: Props = $props();
 
   const canvases: HTMLCanvasElement[] = $state([]);
   const views: (IslandPanelView | null)[] = $state([]);
@@ -68,6 +71,21 @@
     return null;
   }
 
+  /** The open close-ups on screen, and what a click at a point of each would pick (to draw the hit areas). */
+  export function hitTesters(touch: boolean): { rect: DOMRect; at: (x: number, y: number) => number | null }[] {
+    return views.flatMap((view, i) => {
+      if (!view || !canvases[i] || !open[i]) return [];
+      const rect = canvases[i].getBoundingClientRect();
+      return [{ rect, at: (x: number, y: number) => view.pick(x - rect.left, y - rect.top, playable, dotReach(i, touch)) }];
+    });
+  }
+
+  /** Whether the press now ending in a click came from a finger (not every browser says so on the click itself). */
+  let touched = false;
+
+  /** The first close-up is the Caribbean, the second the Pacific. */
+  const dotReach = (panel: number, touch: boolean): number => hitAreas[touch ? 'touch' : 'mouse'][panel === 0 ? 'caribbean' : 'pacific'].closeUp ?? 0;
+
   function localPoint(event: PointerEvent | MouseEvent, i: number): [number, number] {
     const rect = canvases[i].getBoundingClientRect();
     return [event.clientX - rect.left, event.clientY - rect.top];
@@ -99,12 +117,13 @@
         aria-label="Map of {panel.title}"
         onpointermove={(e) => {
           if (e.pointerType === 'touch' || !views[i]) return;
-          onHover(views[i]!.pick(...localPoint(e, i), playable));
+          onHover(views[i]!.pick(...localPoint(e, i), playable, dotReach(i, false)));
         }}
+        onpointerdown={(e) => (touched = e.pointerType === 'touch')}
         onpointerleave={() => onHover(null)}
         onclick={(e) => {
           if (!views[i]) return;
-          onPick(views[i]!.pick(...localPoint(e, i), playable), e.clientX, e.clientY);
+          onPick(views[i]!.pick(...localPoint(e, i), playable, dotReach(i, touched)), e.clientX, e.clientY);
         }}
       ></canvas>
     </section>

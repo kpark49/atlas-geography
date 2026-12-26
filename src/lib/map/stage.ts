@@ -7,6 +7,7 @@ import { COUNTRIES } from '#lib/countries.ts';
 import { EffectsLayer, type BeaconPoint, type MapDot, type Ripple, type RippleAnchor } from './effects';
 import { FlatMapView, MARKER_OFFSET, type MapLabel, type MapOverlay, type Rect } from './flatMap';
 import type { GlobeView } from './globe';
+import { HIT_AREAS, smallGroup, type HitAreas } from './hitAreas';
 import type { MapData } from './mapData';
 import type { Mark, MapPalette } from './palette';
 import { COAST_REACH, dotAt, resolvePick, type SnapPoint } from './picking';
@@ -32,13 +33,16 @@ export interface StageCallbacks {
   onHover(index: number | null, anchor: RippleAnchor | null): void;
   /** Where the map may go, and what it must not cover. */
   layout(): { area: Rect; avoid: Rect[] };
+  /** After the map is redrawn. */
+  onDraw?(): void;
 }
-
-/** Pointer travel (px) after which a press becomes a drag instead of a click. */
-const DRAG_THRESHOLD = 5;
 
 /** How long turning the globe (or panning the map) to a country takes. */
 const FOCUS_MS = 650;
+
+/** The country a screen point means (after snapping), and where it is. */
+type Picked = { index: number | null; anchor: RippleAnchor };
+
 const isSmall = (map: MapData, index: number) => Boolean(map.countries[index]?.snap);
 
 export class MapStage {
@@ -66,7 +70,9 @@ export class MapStage {
   private dirty = true;
   private hoverDirty = false;
   private pointer: { x: number; y: number } | null = null;
-  private press: { travel: number; lastX: number; lastY: number } | null = null;
+  private hitAreas: HitAreas = HIT_AREAS;
+  /** `slop` is how far it may travel before it becomes a drag instead of a click. */
+  private press: { travel: number; lastX: number; lastY: number; slop: number } | null = null;
   /** Fingers or pens currently down, by pointer id; two of them make a pinch. */
   private readonly touches = new Map<number, { x: number; y: number }>();
   private pinch: { distance: number; midX: number; midY: number } | null = null;
@@ -152,7 +158,7 @@ export class MapStage {
         this.pinch = this.pinchState();
         return;
       }
-      if (this.touches.size === 1) this.press = { travel: 0, lastX: e.clientX, lastY: e.clientY };
+      if (this.touches.size === 1) this.press = { travel: 0, lastX: e.clientX, lastY: e.clientY, slop: this.hitAreas[e.pointerType === 'touch' ? 'touch' : 'mouse'].wobble };
     });
     this.listen(input, 'pointermove', (e: PointerEvent) => {
       if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -168,7 +174,7 @@ export class MapStage {
         this.press.lastX = e.clientX;
         this.press.lastY = e.clientY;
         this.press.travel += Math.abs(dx) + Math.abs(dy);
-        if (this.press.travel >= DRAG_THRESHOLD) {
+        if (this.press.travel >= this.press.slop) {
           input.classList.add('dragging');
           if (this.mode === 'globe') this.globe?.rotateBy(dx, dy);
           else this.flat.panBy(dx, dy);
@@ -180,7 +186,7 @@ export class MapStage {
     this.listen(input, 'pointerup', (e: PointerEvent) => {
       this.touches.delete(e.pointerId);
       if (this.endPinch()) return;
-      if (this.press && this.press.travel < DRAG_THRESHOLD) this.click(e.clientX, e.clientY);
+      if (this.press && this.press.travel < this.press.slop) this.click(e.clientX, e.clientY, e.pointerType === 'touch');
       this.press = null;
       input.classList.remove('dragging');
       this.trackPointer(e);
@@ -245,14 +251,14 @@ export class MapStage {
     }
     this.pinch = null;
     const [rest] = [...this.touches.values()];
-    this.press = rest ? { travel: DRAG_THRESHOLD, lastX: rest.x, lastY: rest.y } : null;
+    this.press = rest ? { travel: 0, lastX: rest.x, lastY: rest.y, slop: 0 } : null;
     if (!rest) this.elements.input.classList.remove('dragging');
     return true;
   }
 
   private trackPointer(e: PointerEvent): void {
     if (e.pointerType === 'touch') return;
-    this.pointer = this.press && this.press.travel >= DRAG_THRESHOLD ? null : { x: e.clientX, y: e.clientY };
+    this.pointer = this.press && this.press.travel >= this.press.slop ? null : { x: e.clientX, y: e.clientY };
     this.hoverDirty = true;
     this.requestFrame();
   }
@@ -540,43 +546,63 @@ export class MapStage {
 
   /* ---------- picking ---------- */
 
-  /** The country a screen point means (after snapping), and where it is. */
-  private pickAt(x: number, y: number): { index: number | null; anchor: RippleAnchor } | null {
+  /** How far from small countries a click still counts, for a mouse or pen and for a finger. */
+  setHitAreas(hitAreas: HitAreas): void {
+    this.hitAreas = hitAreas;
+  }
+
+  /** Where the small countries are on screen: those drawn as a dot, and the parts of the others. */
+  smallCountries(): { dots: SnapPoint[]; snapPoints: SnapPoint[] } {
+    const globe = this.globe;
+    return {
+      dots: this.dotPoints(),
+      snapPoints: this.snapPoints(
+        this.mode === 'map'
+          ? null
+          : (lon, lat) => {
+              const p = globe?.project(lon, lat);
+              return p?.visible ? p : null;
+            },
+      ),
+    };
+  }
+
+  private pickAt(x: number, y: number, touch = false): Picked | null {
+    const { dots, snapPoints } = this.smallCountries();
+    const dot = dotAt(dots, { x, y });
+    if (dot !== null) return { index: dot, anchor: this.anchorFor(dot) };
+    let under: number | null;
+    let near: () => number | null;
+    let anchor: RippleAnchor;
     if (this.mode === 'globe') {
       const globe = this.globe;
       const lonLat = globe?.lonLatAt(x, y);
-      const dot = dotAt(this.dotPoints(), { x, y });
-      if (dot !== null) return { index: dot, anchor: this.anchorFor(dot) };
       if (!globe || !lonLat) return null;
-      const under = globe.countryAt(lonLat[0], lonLat[1]);
-      let index = resolvePick({
-        under,
-        underPlayable: under !== null && this.isPlayable(under),
-        underIsSmall: under !== null && isSmall(this.map, under),
-        pointer: { x, y },
-        snapPoints: this.snapPoints((lon, lat) => {
-          const p = globe.project(lon, lat);
-          return p.visible ? p : null;
-        }),
-      });
-      if (index === null && under === null) index = this.playableOrNull(globe.countryNear(lonLat[0], lonLat[1], COAST_REACH));
-      return { index, anchor: { kind: 'place', mapX: NaN, mapY: NaN, lon: lonLat[0], lat: lonLat[1] } };
+      const [lon, lat] = lonLat;
+      under = globe.countryAt(lon, lat);
+      near = () => globe.countryNear(lon, lat, COAST_REACH);
+      anchor = { kind: 'place', mapX: NaN, mapY: NaN, lon, lat };
+    } else {
+      if (!this.flat.contains(x, y)) return null;
+      under = this.flat.countryAt(x, y);
+      near = () => this.flat.countryNear(x, y, COAST_REACH);
+      const [mapX, mapY] = this.flat.toMap(x, y);
+      anchor = { kind: 'place', mapX, mapY, lon: NaN, lat: NaN };
     }
-    const dot = dotAt(this.dotPoints(), { x, y });
-    if (dot !== null) return { index: dot, anchor: this.anchorFor(dot) };
-    if (!this.flat.contains(x, y)) return null;
-    const under = this.flat.countryAt(x, y);
-    const [mapX, mapY] = this.flat.toMap(x, y);
+    const hits = this.hitAreas[touch ? 'touch' : 'mouse'];
     let index = resolvePick({
       under,
       underPlayable: under !== null && this.isPlayable(under),
       underIsSmall: under !== null && isSmall(this.map, under),
       pointer: { x, y },
-      snapPoints: this.snapPoints(null),
+      snapPoints,
+      dots,
+      reach: (i) => hits[smallGroup(i, this.map.countries[i]) ?? 'coastal'],
     });
+    if (index !== null && index !== under && dots.some((d) => d.index === index)) return { index, anchor: this.anchorFor(index) };
     // On open water just off a coast, the country it belongs to (a territory there means no pick).
-    if (index === null && under === null) index = this.playableOrNull(this.flat.countryNear(x, y, COAST_REACH));
-    return { index, anchor: { kind: 'place', mapX, mapY, lon: NaN, lat: NaN } };
+    if (index === null && under === null) index = this.playableOrNull(near());
+    return { index, anchor };
   }
 
   private isPlayable(index: number): boolean {
@@ -632,8 +658,8 @@ export class MapStage {
     return points;
   }
 
-  private click(x: number, y: number): void {
-    const picked = this.pickAt(x, y);
+  private click(x: number, y: number, touch: boolean): void {
+    const picked = this.pickAt(x, y, touch);
     if (picked) this.callbacks.onPick(picked.index, picked.anchor);
   }
 
@@ -706,6 +732,7 @@ export class MapStage {
       if (this.mode === 'map') this.flat.draw({ marks: this.marks, hover: this.hover, palette: this.palette, overlays: this.overlays, labels: this.labels, faded: this.faded, quiet: this.quiet });
       else this.globe?.render();
       this.placeMarkers();
+      this.callbacks.onDraw?.();
     }
     // The effects layer also carries the map dots, so it redraws whenever the map does.
     if (drawn || this.effects.active) {

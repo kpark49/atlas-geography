@@ -11,6 +11,9 @@ export interface SnapPoint {
   y: number;
 }
 
+/** On the drawn dot itself (px): always that country. */
+export const DOT_HIT_RADIUS = 3;
+
 export interface PickInput {
   /** Country whose shape contains the pointer, or null for ocean. */
   under: number | null;
@@ -20,34 +23,33 @@ export interface PickInput {
   underIsSmall: boolean;
   pointer: { x: number; y: number };
   snapPoints: readonly SnapPoint[];
+  /** Countries drawn as a dot. */
+  dots?: readonly SnapPoint[];
+  /** How far (px) from a small country's point a click still counts, over water and over another country. */
+  reach(index: number): { water: number; land: number };
 }
 
-/** Over open water or a territory, a small country this close (px) still counts. */
-export const SNAP_RADIUS = 14;
-/** Over a larger country, a small country this close (px) wins: Vatican City inside Italy, for example. */
-export const PRIORITY_RADIUS = 6;
-
-export function resolvePick({ under, underPlayable, underIsSmall, pointer, snapPoints }: PickInput): number | null {
-  let nearest: number | null = null;
-  let nearestDistance = SNAP_RADIUS;
-  for (const point of snapPoints) {
-    const distance = Math.hypot(point.x - pointer.x, point.y - pointer.y);
-    if (distance < nearestDistance) {
-      nearestDistance = distance;
-      nearest = point.index;
-    }
-  }
-  if (under === null) return nearest;
+export function resolvePick({ under, underPlayable, underIsSmall, pointer, snapPoints, dots = [], reach }: PickInput): number | null {
   if (underPlayable && underIsSmall) return under;
-  if (nearest !== null && nearestDistance <= PRIORITY_RADIUS) return nearest;
-  return underPlayable ? under : null;
+  // Of the small countries within reach, the nearest wins.
+  let nearest: number | null = null;
+  let nearestDistance = Infinity;
+  const consider = (points: readonly SnapPoint[]) => {
+    for (const point of points) {
+      const distance = Math.hypot(point.x - pointer.x, point.y - pointer.y);
+      if (distance < nearestDistance && distance <= reach(point.index)[under === null ? 'water' : 'land']) {
+        nearestDistance = distance;
+        nearest = point.index;
+      }
+    }
+  };
+  consider(dots);
+  consider(snapPoints);
+  return nearest ?? (underPlayable ? under : null);
 }
 
 /** A click on open water this close (px) to a country's coast counts as that country (chosen by the owner). */
 export const COAST_REACH = 2;
-
-/** A map dot this close (px) to the pointer is picked before anything else. */
-export const DOT_HIT_RADIUS = 3;
 
 /** The dot nearest the pointer within the hit radius, or null. */
 export function dotAt(dots: readonly SnapPoint[], pointer: { x: number; y: number }, radius = DOT_HIT_RADIUS): number | null {

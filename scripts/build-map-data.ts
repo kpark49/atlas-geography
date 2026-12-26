@@ -59,6 +59,8 @@ const SMALL_COUNTRY_AREA = 0.001;
 const SMALL_PART_AREA = 2e-4;
 /** Playable countries at or below this area get snap points for easy clicking. */
 const SNAP_AREA = 0.0006;
+/** Larger ones that get them too: Lesotho, hard to hit inside South Africa (chosen by the owner). */
+const SNAP_TOO = new Set(['LSO']);
 /** Tiny countries drawn with a clickable dot on the main map and globe, like the island panels. */
 const MAP_DOT_IDS = new Set(['LUX', 'LIE', 'VAT', 'SMR', 'AND', 'MLT', 'MCO', 'BHR', 'SGP', 'TLS', 'GMB', 'COM', 'SYC', 'MUS', 'STP', 'BRN', 'MDV']);
 /** Dots placed off the label point, as [longitude, latitude]: Bahrain's sits a little north, clear of Qatar; the Maldives' sits mid-chain. */
@@ -436,7 +438,7 @@ function main() {
       lonLat: [round(lonLat[0], 3), round(lonLat[1], 3)],
       area: Number(areas[i].toPrecision(3)),
     };
-    if (facts[i].playable && areas[i] <= SNAP_AREA) {
+    if (facts[i].playable && (areas[i] <= SNAP_AREA || SNAP_TOO.has(facts[i].id))) {
       meta.snap = partsOf(feature.geometry).map((part) => {
         const center = geoCentroid({ type: 'Polygon', coordinates: part }) as [number, number];
         const [sx, sy] = projection(center)!;

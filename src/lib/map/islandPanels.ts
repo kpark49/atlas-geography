@@ -43,9 +43,6 @@ export async function loadIslandPanels(): Promise<IslandPanel[]> {
   }));
 }
 
-/** A dot this close (px) to the pointer is picked first. */
-const DOT_RADIUS = 8;
-
 export interface PanelDrawState {
   marks: ReadonlyMap<number, Mark>;
   hover: number | null;
@@ -165,11 +162,11 @@ export class IslandPanelView {
     }
   }
 
-  /** Country at a point in CSS pixels relative to the panel canvas. */
-  pick(x: number, y: number, playable: (index: number) => boolean): number | null {
+  /** Country at a point in CSS pixels relative to the panel canvas. A dot within `dotReach` (px) comes first. */
+  pick(x: number, y: number, playable: (index: number) => boolean, dotReach: number): number | null {
     const r = this.ratio;
     let best: number | null = null;
-    let bestDistance = DOT_RADIUS;
+    let bestDistance = dotReach;
     for (const dot of this.panel.dots) {
       const distance = Math.hypot(dot.x * r - x, dot.y * r - y);
       if (distance < bestDistance) {
