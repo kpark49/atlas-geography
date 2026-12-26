@@ -330,7 +330,13 @@
   }
 
   /** Your map's line weights, in pixels: lighter than a lesson's, so the colors carry the map. */
-  const HUB_LINES = { border: 0.35, coast: 0.35, continent: 1.3, upNext: 1.8, hover: 1.8 };
+  const HUB_LINES = { border: 0.35, coast: 0.35 };
+  /** Your map's continent outlines: every continent, the suggested one, and the one under the pointer. */
+  const HUB_OUTLINES = {
+    continent: { width: 0.9, alpha: 0.5 },
+    upNext: { width: 1.3, alpha: 1 },
+    hover: { width: 1.1, alpha: 0.7 },
+  };
   const LESSON_LINES = { border: 0.7, coast: 0.65 };
   $effect(() => {
     const lines = mode === 'hub' ? HUB_LINES : LESSON_LINES;
@@ -342,9 +348,9 @@
     const ink = palette.ink;
     const list: MapOverlay[] = [];
     if (mode === 'hub') {
-      for (const path of learnMap.continents.values()) list.push({ path, color: ink, width: HUB_LINES.continent, alpha: 0.5 });
-      if (upNext) list.push({ path: learnMap.continents.get(upNext.continent)!, color: palette.target, width: HUB_LINES.upNext });
-      if (hovered) list.push({ path: learnMap.continents.get(hovered)!, color: ink, width: HUB_LINES.hover });
+      for (const path of learnMap.continents.values()) list.push({ path, color: ink, ...HUB_OUTLINES.continent });
+      if (upNext) list.push({ path: learnMap.continents.get(upNext.continent)!, color: palette.target, ...HUB_OUTLINES.upNext });
+      if (hovered) list.push({ path: learnMap.continents.get(hovered)!, color: ink, ...HUB_OUTLINES.hover });
     }
     if (mode === 'lesson' && scope.region) {
       // The region's own edge, crisp against the quiet land around it.
