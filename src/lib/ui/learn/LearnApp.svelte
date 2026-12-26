@@ -299,13 +299,13 @@
     if (mode !== 'lesson' || !id || !(territoryMark || territoryStriped)) return [];
     const path = id === FRENCH_GUIANA ? learnMap.frenchGuiana : (map.levels[1] ?? map.levels[0]).fills[indexOf(id)];
     const box = id === FRENCH_GUIANA ? guianaBox() : placeBox(id)[0];
-    // Closer stripes and shorter dashes on a small territory.
+    // Closer stripes on a small territory.
     const scale = Math.min(1.5, (box.x1 - box.x0) / 18);
     return [
       ...(territoryMark ? [{ path, fill: markFill(palette, territoryMark) }] : []),
-      // Stripes and a dashed edge: this one is not a country.
+      // Stripes: this one is not a country.
       { path: stripes(box, 1.8 * scale), clip: path, color: palette.coast, width: 1, alpha: 0.7 },
-      { path, color: palette.ink, width: 1.4, dash: [1.2 * scale, 0.8 * scale] },
+      { path, color: palette.coast, width: LESSON_LINES.coast },
     ];
   }
 
