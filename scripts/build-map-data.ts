@@ -596,9 +596,9 @@ function buildLearnMap(
 
   const object = topology.objects.countries;
   const idOf = (geometry: AnyGeometry): string | undefined => COUNTRY_FACTS.get(geometry.properties.name)?.id;
-  const line = (filter: (a: AnyGeometry, b: AnyGeometry) => boolean) =>
-    encode(seamless(topojson.mesh(topology, object, filter).coordinates), 1);
-  const around = (inside: (geometry: AnyGeometry) => boolean) => line((a, b) => (a === b ? inside(a) : inside(a) !== inside(b)));
+  const line = (filter: (a: AnyGeometry, b: AnyGeometry) => boolean, shapes = object) =>
+    encode(seamless(topojson.mesh(topology, shapes, filter).coordinates), 1);
+  const around = (inside: (geometry: AnyGeometry) => boolean, shapes = object) => line((a, b) => (a === b ? inside(a) : inside(a) !== inside(b)), shapes);
 
   const flatPath = geoPath(projection);
   const box = ([[x0, y0], [x1, y1]]: number[][]) => [round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)];
@@ -618,8 +618,21 @@ function buildLearnMap(
 
   // French Guiana is one piece of France's shape. Learn asks about it on its own.
   const france = topojson.feature(topology, object.geometries.find((g: AnyGeometry) => g.properties.name === 'France')) as unknown as Feature<MultiPolygon>;
-  const guiana = partsOf(france.geometry).find((part) => part[0].some(([lon, lat]) => lon > -55 && lon < -51 && lat > 2 && lat < 6));
-  if (!guiana) throw new Error('French Guiana not found');
+  const guianaAt = partsOf(france.geometry).findIndex((part) => part[0].some(([lon, lat]) => lon > -55 && lon < -51 && lat > 2 && lat < 6));
+  if (guianaAt < 0) throw new Error('French Guiana not found');
+  const guiana = partsOf(france.geometry)[guianaAt];
+
+  // For continent outlines it stands apart from France, inside South America.
+  const guianaShape = { type: 'MultiPolygon', properties: { name: 'French Guiana' } };
+  const split = {
+    type: 'GeometryCollection',
+    geometries: object.geometries.flatMap((g: AnyGeometry) =>
+      g.properties.name === 'France'
+        ? [{ ...g, arcs: g.arcs.filter((_: unknown, i: number) => i !== guianaAt) }, { ...guianaShape, arcs: [g.arcs[guianaAt]] }]
+        : [g],
+    ),
+  };
+  const continentOfShape = (g: AnyGeometry) => (g.properties.name === 'French Guiana' ? 'S. America' : continentOf.get(idOf(g) ?? ''));
 
   const continents = [...new Set(REGIONS.map((r) => r.continent))];
   return {
@@ -627,7 +640,7 @@ function buildLearnMap(
     landmarks: buildLandmarks(projection),
     frenchGuiana: encode({ type: 'Polygon', coordinates: guiana }, 2),
     regions: Object.fromEntries(REGIONS.map((r) => [r.id, around((g) => regionOf.get(idOf(g) ?? '') === r.id)])),
-    continents: Object.fromEntries(continents.map((c) => [c, around((g) => continentOf.get(idOf(g) ?? '') === c)])),
+    continents: Object.fromEntries(continents.map((c) => [c, around((g) => continentOfShape(g) === c, split)])),
     regionBorders: Object.fromEntries(
       continents.map((c) => [
         c,

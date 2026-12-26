@@ -28,7 +28,8 @@ export interface StageElements {
 export interface StageCallbacks {
   /** A click on the map. `index` is null for ocean or a territory. */
   onPick(index: number | null, anchor: RippleAnchor): void;
-  onHover(index: number | null): void;
+  /** The country under the pointer, and where on it the pointer is. */
+  onHover(index: number | null, anchor: RippleAnchor | null): void;
   /** Where the map may go, and what it must not cover. */
   layout(): { area: Rect; avoid: Rect[] };
 }
@@ -623,10 +624,11 @@ export class MapStage {
 
   private updatePointerHover(): void {
     this.hoverDirty = false;
-    const next = this.pointer ? (this.pickAt(this.pointer.x, this.pointer.y)?.index ?? null) : null;
+    const picked = this.pointer ? this.pickAt(this.pointer.x, this.pointer.y) : null;
+    const next = picked?.index ?? null;
     if (next === this.pointerHover) return;
     this.pointerHover = next;
-    this.callbacks.onHover(next);
+    this.callbacks.onHover(next, picked?.anchor ?? null);
     this.syncHover();
   }
 

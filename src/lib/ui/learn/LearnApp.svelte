@@ -275,11 +275,16 @@
   let guianaMark: Mark | null = null;
   let guianaStriped = false;
 
+  /** A box around French Guiana that holds no other part of France. */
+  function guianaBox(): Rect {
+    const [x, y] = learnMap.landmarks.places.frenchGuiana;
+    return { x0: x - 9, x1: x + 9, y0: y - 9, y1: y + 9 };
+  }
+
   function guianaOverlays(): MapOverlay[] {
     if (mode !== 'lesson' || !(guianaMark || guianaStriped)) return [];
     const path = learnMap.frenchGuiana;
-    const [x, y] = learnMap.landmarks.places.frenchGuiana;
-    const box = { x0: x - 9, x1: x + 9, y0: y - 9, y1: y + 9 };
+    const box = guianaBox();
     return [
       ...(guianaMark ? [{ path, fill: markFill(palette, guianaMark) }] : []),
       // Stripes and a dashed edge: this one is not a country.
@@ -337,11 +342,36 @@
     upNext: { width: 1.3, alpha: 1 },
     hover: { width: 1.1, alpha: 0.7 },
   };
+  /** How strongly the lit continent is tinted blue. */
+  const HUB_LIT_FILL = 0.3;
   const LESSON_LINES = { border: 0.7, coast: 0.65 };
   $effect(() => {
     const lines = mode === 'hub' ? HUB_LINES : LESSON_LINES;
     if (status === 'ready') stage?.setLineWidths(lines);
   });
+
+  /**
+   * A continent's countries, tinted (its outline is loose lines, not closed loops, so it can't be filled).
+   * The map draws French Guiana as part of France; here it goes with South America instead.
+   */
+  function continentTint(cont: LearnContinent): MapOverlay[] {
+    const { fills } = map.levels[2] ?? map.levels[1] ?? map.levels[0];
+    const tint = { fill: palette.target, alpha: HUB_LIT_FILL };
+    const { x0, x1, y0, y1 } = guianaBox();
+    const guiana = new Path2D();
+    guiana.rect(x0, y0, x1 - x0, y1 - y0);
+    const land = new Path2D();
+    for (const id of continentCountries(cont)) if (id !== 'FRA') land.addPath(fills[indexOf(id)]);
+    const list: MapOverlay[] = [{ path: land, ...tint }];
+    const france = fills[indexOf('FRA')];
+    if (cont === 'S. America') list.push({ path: france, clip: guiana, ...tint });
+    if (cont === 'Europe') {
+      const elsewhere = new Path2D(guiana);
+      elsewhere.rect(0, 0, map.width, map.height);
+      list.push({ path: france, clip: elsewhere, ...tint });
+    }
+    return list;
+  }
 
   function drawOverlays(): void {
     if (!stage) return;
@@ -349,8 +379,12 @@
     const list: MapOverlay[] = [];
     if (mode === 'hub') {
       for (const path of learnMap.continents.values()) list.push({ path, color: ink, ...HUB_OUTLINES.continent });
-      if (upNext) list.push({ path: learnMap.continents.get(upNext.continent)!, color: palette.target, ...HUB_OUTLINES.upNext });
-      if (hovered) list.push({ path: learnMap.continents.get(hovered)!, color: ink, ...HUB_OUTLINES.hover });
+      // One continent is lit at a time: the one under the pointer, or else the one up next.
+      const lit = hovered ?? upNext?.continent;
+      if (lit) {
+        list.push(...continentTint(lit));
+        list.push({ path: learnMap.continents.get(lit)!, color: palette.target, ...(lit === upNext?.continent ? HUB_OUTLINES.upNext : HUB_OUTLINES.hover) });
+      }
     }
     if (mode === 'lesson' && scope.region) {
       // The region's own edge, crisp against the quiet land around it.
@@ -530,7 +564,8 @@
     if (upNext) {
       const box = boxOf(upNext.countries);
       const signpost: MapLabel = { x: (box.x0 + box.x1) / 2, y: box.y0, dy: -14, text: 'Up next', accent: true };
-      stage?.setLabels([signpost]);
+      baseLabels = [signpost];
+      drawOverlays();
     }
     say('Learn', 'Your map', 'Click a continent to start learning it, one region at a time.');
     const next = upNext;
@@ -548,14 +583,25 @@
     else startReview(cont);
   }
 
-  function hubClick(id: string | null): void {
-    const region = id ? REGION_OF.get(id) : undefined;
-    if (region) startContinent(region.continent);
+  /** The continent at a spot on the map: its country's, except that French Guiana (part of France) is in South America. */
+  function continentAt(index: number | null, anchor: RippleAnchor | null): LearnContinent | null {
+    if (index === null) return null;
+    const id = COUNTRIES[index].id;
+    if (id === 'FRA' && anchor?.kind === 'place') {
+      const { x0, x1, y0, y1 } = guianaBox();
+      if (anchor.mapX > x0 && anchor.mapX < x1 && anchor.mapY > y0 && anchor.mapY < y1) return 'S. America';
+    }
+    return REGION_OF.get(id)?.continent ?? null;
   }
 
-  function hubHover(index: number | null): void {
+  function hubClick(index: number | null, anchor: RippleAnchor): void {
+    const cont = continentAt(index, anchor);
+    if (cont) startContinent(cont);
+  }
+
+  function hubHover(index: number | null, anchor: RippleAnchor | null): void {
     if (mode !== 'hub') return;
-    const next = index === null ? null : (REGION_OF.get(COUNTRIES[index].id)?.continent ?? null);
+    const next = continentAt(index, anchor);
     if (next === hovered) return;
     hovered = next;
     drawOverlays();
@@ -1145,7 +1191,7 @@
 
   function handlePick(index: number | null, anchor: RippleAnchor): void {
     const id = index === null ? null : COUNTRIES[index].id;
-    if (mode === 'hub') return hubClick(id && inCourse.has(id) ? id : null);
+    if (mode === 'hub') return hubClick(index, anchor);
     // The map data draws French Guiana as part of France: tell the two apart by where the click fell.
     if (id === 'FRA' && scope.ids.includes('SUR') && !(anchor.kind === 'place' && anchor.mapX > 400)) {
       if (scriptPlaying()) onCountry?.(FRENCH_GUIANA, anchor);
